@@ -59,3 +59,16 @@ _Steps derived from spec 0009 acceptance criteria and its Value sourcing table. 
 - [ ] Open a Latest card → our details page with that season and episode; Play opens our player; after a minute it shows in Continue Watching → 0010, AC-10
 - [ ] Old link `/anime/20958/3` lands on `/tv/1429?season=2&episode=3`; `/anime/999999999` lands on `/anime` → 0010
 - [ ] Block `/anime-map.json` → the lists show "ani.pm did not answer" with Try again instead of unmatched cards → 0010
+
+## 2026-10-26 amendment (start on ani.pm, Resume keeps its server) · added 2026-10-26
+- [ ] Signed in, no history for Attack on Titan: open it from search, Play S2 E1 → bar shows "Connecting to ani.pm…", then AniList 20958 episode 1 plays on ani.pm → AC-1, AC-15
+- [ ] Open The Simpsons (Animation, not anime) → plays on the MovieHub server with no toast → AC-1
+- [ ] Play a just aired episode not on ani.pm yet → "Not on ani.pm yet. Back on the MovieHub server." toast; next episode stays on the MovieHub server → AC-14
+- [ ] Watch an anime a minute on the MovieHub server (switch in Settings), close, then Resume from the details page → opens on the MovieHub server at that second, never on ani.pm → AC-15 (passed in `resume`, `server.sourceId` `framex`)
+- [ ] Same title, Resume from the Continue Watching row on Home → MovieHub server at that second → AC-15
+- [ ] Same title, open the player with no `resume` (the history lookup on open) → MovieHub server at the stored episode and second → AC-15 (`history/{uid}` lookup)
+- [ ] An anime history item with no `server` field (edit one in the Firestore console) → Resume opens on the MovieHub server → AC-15
+- [ ] Watch on ani.pm, close, Resume → reopens on ani.pm at the stored entry, episode and second → AC-10, AC-15
+- [ ] On the details page with a Resume point, click Start over → a fresh play, starts on ani.pm → AC-15
+- [ ] Open a room link whose server is the MovieHub server → stays there, never moves to ani.pm → AC-15
+- [ ] Switch to the MovieHub server by hand, close, open another anime fresh → starts on ani.pm (the hand pick is not stored) → AC-15

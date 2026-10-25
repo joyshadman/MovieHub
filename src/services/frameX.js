@@ -10,13 +10,24 @@
 //                { event: 'frameXTV:ended' }, { event: 'frameXTV:autoplay_preference', enabled }.
 //   NOT exposed  play/pause state, buffering, volume, errors, the active provider. The UI infers
 //                playing / buffering from timeupdate and keeps volume and speed as its own state.
-// Server list and subtitle list come from its public JSON API (CORS open).
+// Server list and subtitle list come from its public JSON API, proxied through /fx (FRAMEX_API).
 
 // framextv.xyz now answers with a 301 to framextv.cc (seen 2026-10-20), so the frame's real origin
 // is .cc. Load .cc directly; messages from either domain are accepted below.
 export const FRAMEX_ORIGIN = 'https://framextv.cc';
 const FRAMEX_HOSTS = ['framextv.cc', 'framextv.xyz'];
-const FRAMEX_API = 'https://api.framextv.tech/api';
+// The JSON API (api.framextv.tech/api) is reached through our own origin: vercel.json rewrites
+// /fx/* there in production and vite.config.js proxies it in dev and preview. Called straight from
+// the browser it fails on the live site, because its CORS allow list only holds localhost and
+// frameXTV's own domains (checked 2026-10-25: no Access-Control-Allow-Origin for our Vercel
+// address). The browser then drops every answer and subtitles, audio and servers come back empty.
+const FRAMEX_API = '/fx';
+// A failed answer throws, so the callers below forget it and ask again next time instead of
+// keeping an empty list for the rest of the session.
+const okJson = (r) => {
+  if (!r.ok) throw new Error(`frameXTV API ${r.status}`);
+  return r.json();
+};
 
 export const frameXEmbedUrl = ({ id, isTV, season, episode, start = 0, provider, customControls = true, title, poster }) => {
   const path = isTV ? `/embed/${id}/${season}/${episode}` : `/embed/${id}`;
@@ -84,7 +95,7 @@ let providersRequest = null;
 export const fetchFrameXProviders = () => {
   if (!providersRequest) {
     providersRequest = fetch(`${FRAMEX_API}/providers`)
-      .then((r) => (r.ok ? r.json() : { providers: [] }))
+      .then(okJson)
       .then((d) => (d.providers || [])
         .filter((p) => p?.id && p.category !== 'anime' && p.status !== 'unavailable')
         .map((p) => ({ id: p.id, name: p.name || p.id, tagline: p.tagline || '', status: p.status || 'available' }))
@@ -182,7 +193,7 @@ export const fetchFrameXAudio = ({ id, isTV, season, episode }) => {
   const key = q.toString();
   if (!audioRequests.has(key)) {
     const request = fetch(`${FRAMEX_API}/stream?${key}`)
-      .then((r) => (r.ok ? r.json() : {}))
+      .then(okJson)
       .then((d) => {
         const seen = new Set();
         return sourcesOf(d)
@@ -200,7 +211,7 @@ export const fetchFrameXSubtitles = ({ id, isTV, season, episode }) => {
   const q = new URLSearchParams({ type: isTV ? 'tv' : 'movie', id: String(id) });
   if (isTV) { q.set('season', String(season)); q.set('episode', String(episode)); }
   return fetch(`${FRAMEX_API}/subtitles?${q}`)
-    .then((r) => (r.ok ? r.json() : { subtitles: [] }))
+    .then(okJson)
     // index = position in frameXTV's own list (its setSubtitle command takes that number), so map
     // before filtering.
     .then((d) => (d.subtitles || []).map((s, index) => ({

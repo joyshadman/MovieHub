@@ -1,24 +1,25 @@
-# 0009 · Anime plays from TMDB first, with ani.pm as its backup
+# 0009 · Anime opens on TMDB pages and starts on ani.pm, with the MovieHub server as its fallback
 
 **Date**: 2026-10-21
+**Amended**: 2026-10-26, anime now starts on ani.pm instead of the MovieHub server (AC-1, AC-14, AC-15; see [rationale.md](rationale.md), *Amendment 2026-10-26*)
 **Status**: In Progress
 **Supersedes**: [0008](../0008-anime-on-anipm/index.md) (assumed, ratified as wrong on its main point: anime is no longer a separate ani.pm only section)
 
 ## Summary
 
-Anime now works like every other title: it opens our TMDB details page and plays on the MovieHub servers first. ani.pm becomes the one backup server for anime, which the viewer picks by hand in Settings or from the "no playable stream" screen, never on its own. To know which ani.pm show and episode a TMDB title is, the site uses a small ID map built from a public anime ID list on every deploy, falls back to a careful title search, and asks the viewer to pick when it is not sure. ani.pm plays in its own player, exactly as its terms require, and still works with Watch Together, Continue Watching and Sub or Dub.
+Anime now works like every other title: it opens our TMDB details page and uses the same Watch player. Since the 2026-10-26 amendment, a fresh play of an anime starts on ani.pm. When ani.pm cannot play that episode, the player goes to the MovieHub server and says why. Resume keeps the server you last watched on, and a Watch Together link keeps the room's server. To know which ani.pm show and episode a TMDB title is, the site uses a small ID map built from a public anime ID list on every deploy, falls back to a careful title search, and asks the viewer to pick when it is not sure. ani.pm plays in its own player, exactly as its terms require, and still works with Watch Together, Continue Watching and Sub or Dub.
 
 ## Requirements
 
 **User stories**:
 - As a viewer, I want anime to open the same details page and player as any show, so I browse, resume and share it the same way.
-- As a viewer, when MovieHub servers have no stream for an anime episode, I want to switch to ani.pm and land on the right show, season and episode.
+- As a viewer, I want an anime to start on ani.pm at the right show, season and episode, and to fall back to the MovieHub server when ani.pm cannot play it.
 - As a viewer, when the site is not sure which ani.pm show matches, I want to pick it myself instead of getting the wrong one.
 - As a room member, I want ani.pm playback, episodes and Sub or Dub to stay in sync with the room like the MovieHub server does.
 - As a viewer, I want anime I watched on ani.pm in Continue Watching, and Resume to take me back to the same second on ani.pm.
 
 **Acceptance criteria** (the contract; revised after the cross check):
-- **AC-1**: Anime from anywhere (home rows, search, categories, and `/anime` cards that match TMDB) opens the TMDB details page and plays first on the MovieHub server, exactly as today. Nothing switches to ani.pm on its own.
+- **AC-1** (amended 2026-10-26): Anime from anywhere (home rows, search, categories, and `/anime` cards that match TMDB) opens the TMDB details page. A fresh play (AC-15) of a TMDB title with genre Animation starts on ani.pm: the bar shows "Connecting to ani.pm…" while the option is `checking`, then the matched entry and episode play. If the title's genres were not known when the player opened, it starts on the MovieHub server and moves to ani.pm once, as soon as the option is `ready`, unless the viewer has already picked a source. An Animation title the match finds is not anime (option `none`, e.g. a Western cartoon) goes to the MovieHub server with no message. Titles that are not Animation are unchanged.
 - **AC-2**: For a TMDB title with genre Animation, Settings lists **ani.pm** as a server, and the "No playable stream on MovieHub servers" screen shows a **Try ani.pm** button. With a confident match it plays directly; without one it opens Find on ani.pm (AC-4). Titles that are not Animation never show ani.pm and never load the map.
 - **AC-3**: Matching per TMDB season: a manual pick for that season in this browser first, then the ID map, then (season 1 and movies only) an AniList search. A search result is accepted only when a normalized title (English, romaji, native or a synonym; lowercased, accents removed, punctuation and a leading "the" removed, spaces collapsed) equals the normalized TMDB name or original name, its start year is within 1 of the TMDB year (first air year for TV, release year for movies), and the format agrees (TMDB movie to `MOVIE`; TMDB TV to `TV`, `TV_SHORT` or `ONA`). If several results pass, the earliest starting `TV` (or `MOVIE`) entry wins; a remaining tie is not confident. Later seasons of a title missing from the map are never searched: they go to Find on ani.pm.
 - **AC-4**: With no confident match, choosing ani.pm opens **Find on ani.pm**: the top 5 AniList results that ani.pm can play (poster, title, year, format), plus a search box using ani.pm's own title search. With zero playable results it says "Nothing found on ani.pm" and keeps the search box. The viewer's pick plays and is remembered in this browser for that TMDB title and season. A **Wrong show?** link on the ani.pm option opens the same sheet even for map matches, and the sheet has **Reset** to drop the pick. A correction added to `src/data/animeOverrides.json` applies to everyone after the next deploy.
@@ -35,12 +36,14 @@ Anime now works like every other title: it opens our TMDB details page and plays
 - **AC-11**: `/anime` keeps Latest, Top rated, Most watched, Schedule and search. A card whose AniList id is in the map opens `/tv/{tmdbId}` or `/movie/{tmdbId}` with that TMDB season selected, and for a latest episode card that episode, mapped back with the AC-5 rules in reverse (TMDB episode = ani.pm episode + offset per season, or split by earlier season counts for a whole show entry). If that TMDB episode is beyond what TMDB lists yet, only the season is selected. Schedule items open with the season selected. A card with no TMDB match opens the existing ani.pm title page.
 - **AC-12**: Each deploy's build downloads the public anime ID list and writes `public/anime-map.json` (not committed). The download counts only if it parses and holds more than 5,000 entries with AniList ids; otherwise the build uses the committed fallback `src/data/anime-map.fallback.json`, warns, and still succeeds. The fallback is refreshed by hand with `npm run anime-map`.
 - **AC-13**: Each AniList or ani.pm catalogue request times out after 8 s. If AniList, ani.pm or the map file cannot be reached, the ani.pm option shows "Could not check ani.pm" with Try again (failures are not cached). MovieHub server playback, history and rooms keep working as before.
+- **AC-14** (added 2026-10-26): When a viewing that started on ani.pm by AC-1 finds the option `unavailable`, `unsure` or `error` for the current episode (on open or on an episode change), the player switches to the MovieHub server and shows one toast with the reason: "Not on ani.pm yet. Back on the MovieHub server." (or "Not on ani.pm." / "No dub on ani.pm."), "Pick the show for this season in Settings to use ani.pm. Back on the MovieHub server.", or "Could not check ani.pm. Back on the MovieHub server." The viewing then stays on the MovieHub server until the viewer picks ani.pm again in Settings, Try ani.pm or Find on ani.pm.
+- **AC-15** (added 2026-10-26): Which source the player starts on, first rule that applies wins: (1) a Watch Together link opens on the room's `server` (spec 0005); (2) a Resume target, passed in or found in `history`, opens on its stored `server.sourceId`: `anipm` as in AC-10, `framex` on the MovieHub server at that second; a history item with no `server` (saved before ani.pm existed) also opens on the MovieHub server; (3) otherwise the play is fresh and AC-1 applies. A viewer's hand pick of a source lasts only for that viewing; nothing is stored, and the next anime opened starts by these rules again.
 
 ## Decision
 
-**Chosen option**: TMDB first everywhere, ani.pm as a hand picked backup, matched by a deploy time ID map plus a strict search, with the viewer picking when unsure. (Options and reasoning: see [rationale.md](rationale.md).)
+**Chosen option**: TMDB pages everywhere, ani.pm as the starting source for anime (amended 2026-10-26; it was a hand picked backup), matched by a deploy time ID map plus a strict search, with the viewer picking when unsure and the MovieHub server as the fallback. (Options and reasoning: see [rationale.md](rationale.md).)
 
-Anime stops being a separate ani.pm world. It flows through the existing TMDB details page and Watch player; ani.pm is added as a fourth kind of source that only anime gets, only by choice, and only played in ani.pm's own unmodified player.
+Anime stops being a separate ani.pm world. It flows through the existing TMDB details page and Watch player; ani.pm is a source that only anime gets, started first for a fresh play, and only played in ani.pm's own unmodified player.
 
 ## Rationale
 
@@ -95,6 +98,8 @@ Relationships: one TMDB title has 1 to many AniList entries (one per TMDB season
 | Action | Value produced / displayed | Source |
 |---|---|---|
 | Is it anime (load the map at all) | TMDB genre Animation (id 16) | `movie.genres` / `genreIds` from TMDB details (existing) |
+| Starting source (AC-15) | `framex` or `anipm` | the Watch Together link's room `server.sourceId`, else the Resume target's `server.sourceId` (passed in `resume`, or the `history/{uid}` item found on open; missing `server` means `framex`), else `anipm` when `movie.genres` / `genreIds` include Animation, else `framex` and a one time move to `anipm` when the option reaches `ready` |
+| Fallback reason (AC-14) | toast text | the option's `state` and `reason` (`useAniPmOption`) |
 | Match | AniList entries for a TMDB title and season | browser cache `mh:anime-match` manual pick, else `public/anime-map.json` `byTmdb`, else (season 1 and movies) AniList search with the AC-3 rule |
 | Match (search rule) | normalized titles, start year, format | TMDB `name`/`title`, `original_name`/`original_title`, first air or release year; AniList `title`, `synonyms`, `startDate.year`, `format` |
 | Episode mapping | `aniEpisode` | derived (AC-5) from the entries' `s` and `o` (Fribb `season.tmdb`, `episode_offset`), TMDB per season counts (`movieApi.getSeasonCounts`), and only when offsets are missing, parts' `episodes` and `startDate` (`anilist.mediaByIds`) |
@@ -112,7 +117,8 @@ Relationships: one TMDB title has 1 to many AniList entries (one per TMDB season
 | Ad note shown | yes or no | `localStorage` `mh:anipm-note` |
 
 **Key invariants**:
-- ani.pm is never loaded without a viewer action or a room action. It is never sandboxed, never covered, and its clicks are never intercepted.
+- ani.pm loads on its own only for a fresh play of an Animation title (AC-1, AC-15); otherwise only by a viewer action, a room action or a Resume target. It is never sandboxed, never covered, and its clicks are never intercepted.
+- The start rule never overrides a room's server or a Resume target's server (AC-15).
 - The room fully names what plays: on ani.pm every member loads `server.anilistId`, `server.aniEpisode` and `audio.lang`, never their own match. `season`, `episode` and `server.aniEpisode` change in one write.
 - TMDB season and episode stay the single numbering the site shows and stores (history, episode list, room). ani.pm numbers are derived for the frame only, plus kept in `server` so another device or member plays the identical episode.
 - A `manual` match in a browser is never overwritten by the map or a search.
@@ -131,7 +137,10 @@ Relationships: one TMDB title has 1 to many AniList entries (one per TMDB season
 - `package.json`: a `prebuild` script running `node scripts/build-anime-map.mjs`.
 
 **Critical test scenarios**:
-- Happy path: open Attack on Titan from search, play S2 E1 on the MovieHub server, switch to ani.pm in Settings, see the one time ad note, AniList 20958 episode 1 plays with nothing over it, verifies **AC-1**, **AC-2**, **AC-5**, **AC-7**.
+- Happy path: open Attack on Titan from search with no history, play S2 E1, it starts on ani.pm with "Connecting to ani.pm…", then the one time ad note, AniList 20958 episode 1 plays with nothing over it, verifies **AC-1**, **AC-5**, **AC-7**, **AC-15**.
+- Not anime: open a Western cartoon with genre Animation (e.g. The Simpsons), it plays on the MovieHub server with no toast, verifies **AC-1**.
+- Fallback: play a just aired episode not on ani.pm yet, the player goes to the MovieHub server with "Not on ani.pm yet. Back on the MovieHub server.", and the next episode stays on the MovieHub server, verifies **AC-14**.
+- Start rules: Resume an anime last watched on the MovieHub server, it opens there at that second; open a room link whose server is the MovieHub server, it stays there; switch to the MovieHub server by hand, close, open another anime, it starts on ani.pm, verifies **AC-15**.
 - Running numbers: One Piece S2 E1 on ani.pm plays AniList 21 at episode (S1 count + 1), verifies **AC-5**.
 - Split part: a show whose TMDB S1 is AniList part 1 plus part 2 at offset 12; S1 E13 plays part 2 episode 1, verifies **AC-5**.
 - Wrong map: Wrong show? on a mapped title, pick another entry, it plays and survives reload; Reset returns to the map, verifies **AC-4**.
@@ -161,6 +170,11 @@ Ordered as a tracer bullet (the project approach): one thin path that plays a ma
 11. `/anime` cards: `byAnilist` and `animeMatch.toTmdb`, `MovieDetails` reading `?season=&episode=`, unmatched titles keep the ani.pm title page, satisfies **AC-11**.
 12. Recheck the anime collection card, home Anime rows and footer still lead to `/anime`, and that non Animation titles never load the map or show ani.pm, satisfies **AC-1**, **AC-2**.
 
+Added by the 2026-10-26 amendment:
+
+13. Start on ani.pm (built 2026-10-25 in `src/Pages/Watch.jsx`: the initial `sourceId`, the `aniAuto` ref and its effect, `chooseSource` clearing it): fresh Animation plays start on ani.pm, a late `ready` moves once, `none` goes back quietly, and the existing `aniGone` fallback gives the AC-14 toast, satisfies **AC-1**, **AC-14**.
+14. Resume keeps its server (not built yet): today a Resume target stored on `framex`, or with no `server`, still starts on ani.pm, because only `anipm` targets are read. Make both the passed in `resume` and the `history` lookup on open treat `framex` or a missing `server` as "start on the MovieHub server" and turn the AC-1 auto start off for that viewing, satisfies **AC-15**.
+
 ## Consequences
 
 **Positive**:
@@ -172,7 +186,8 @@ Ordered as a tracer bullet (the project approach): one thin path that plays a ma
 - A public ID list is now a build input. If it changes shape, the build falls back to the committed copy, which only updates when someone runs `npm run anime-map`.
 - Later seasons of shows missing from the map always need a viewer pick (no sequel guessing), which is the common case for brand new seasons until the list catches up.
 - Map entries can be wrong or missing for new shows; Wrong show? lets a viewer fix it for their own browser, and fixes for everyone need a commit to the overrides file.
-- ani.pm may open an ad tab when clicked, and we cannot prevent it under its terms.
+- ani.pm may open an ad tab when clicked, and we cannot prevent it under its terms. Since the amendment most anime viewers land on ani.pm without choosing it, so more of them meet that ad tab; the one time note (AC-7) is the only warning.
+- An episode ani.pm lacks costs a short wait ("Connecting to ani.pm…", then the fallback toast) before the MovieHub server plays.
 - Desktop ani.pm playback uses ani.pm's controls, not ours: our subtitles, subtitle styling and speed control do not apply there.
 - Room sync on ani.pm relies on its message protocol, which is versioned (v1) but outside our control.
 - Two anime paths remain: TMDB pages for matched titles, and the old ani.pm title and watch pages for titles TMDB lacks.

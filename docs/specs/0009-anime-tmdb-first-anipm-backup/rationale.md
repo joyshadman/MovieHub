@@ -82,6 +82,17 @@ Keeping ani.pm a hand picked backup follows from its terms. Every other source o
 
 Storing the resolved ani.pm entry and episode in history and in the room's `server` (with Sub or Dub on the room's existing `audio` field from spec 0007) makes the TMDB numbering the single truth the site shows, while guaranteeing that another device or room member plays exactly the same episode even if their own browser would match differently. The engineer chose to sync Sub or Dub across rooms; that matches spec 0007's room audio rule for frameXTV dubs, so rooms behave consistently whichever server they use.
 
+### Amendment 2026-10-26: anime starts on ani.pm
+
+The engineer reversed the original AC-1 ("plays first on the MovieHub server, nothing switches to ani.pm on its own"): a fresh play of an anime now starts on ani.pm, built on 2026-10-25. The rest of this spec (matching, episode mapping, Find on ani.pm, Sub or Dub, history and rooms) is unchanged, so 0009 was updated in place rather than superseded.
+
+Choices made with the engineer:
+- **Resume keeps the stored server** (chosen) over "always ani.pm". A stored second is in that server's timing, and the two sources can cut episodes differently, so switching on Resume could land on the wrong spot.
+- **Fallback to the MovieHub server with a toast** (chosen) over opening Find on ani.pm straight away when unsure. Playback starts quickly, and the picker stays one tap away in Settings.
+- **A hand pick lasts for that viewing only** (chosen) over remembering it per browser or per title. It is predictable and matches the request "every anime starts on ani.pm".
+
+This trades the original reason for opt in (ani.pm's ad tab, which we cannot sandbox) for anime coverage. The one time note is now the main protection, which the engineer accepts.
+
 ### Cross check revisions (2026-10-21)
 
 An independent read only review (another model) found gaps that would have left decisions to the builder. Changes made with the engineer's approval: Fribb's `episode_offset` now drives split parts; TMDB season counts have one named source (`movieApi.getSeasonCounts`); search covers season 1 and movies only and the sequel walk was dropped (later seasons not in the map go to a viewer pick, which is simpler and never guesses); the title normalization and tie rules are spelled out; manual picks are per TMDB season with Wrong show? and Reset; Sub or Dub in rooms reuses spec 0007's `audio` field instead of a second language field; room following now has ready gating, echo suppression, a seek rule, a put back delay and a no response state; Resume trusts the stored entry and falls back to the MovieHub server; the option gained `none` and `checking` states; the generated map is gitignored with a committed fallback and a validity rule; timeouts and caching are named; and the Firestore rules check moved into the build plan.

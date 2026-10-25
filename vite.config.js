@@ -27,7 +27,19 @@ const devApi = (env) => ({
   },
 })
 
+// frameXTV's JSON API through our own origin, as vercel.json does in production (see FRAMEX_API
+// in src/services/frameX.js for why).
+const frameXProxy = {
+  '/fx': {
+    target: 'https://api.framextv.tech',
+    changeOrigin: true,
+    rewrite: (path) => path.replace(/^\/fx/, '/api'),
+  },
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), devApi(loadEnv(mode, process.cwd(), ''))],
+  server: { proxy: frameXProxy },
+  preview: { proxy: frameXProxy },
 }))

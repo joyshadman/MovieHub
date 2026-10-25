@@ -21,6 +21,7 @@ import { ANI_LANGS, aniPm } from '../services/aniPm';
 import { useFrameXPlayer } from '../components/player/useFrameXPlayer';
 import { useAniPmPlayer } from '../components/player/useAniPmPlayer';
 import { useAniPmOption } from '../components/player/useAniPmOption';
+import { isAnimation } from '../services/animeMatch';
 import FindOnAniPm from '../components/player/FindOnAniPm';
 import { useWatchTogether } from '../components/player/useWatchTogether';
 import TogetherPanel, { KnockToast } from '../components/player/TogetherPanel';
@@ -193,13 +194,24 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   // Resume on ani.pm (spec 0009, AC-10): the stored AniList entry and episode win over a fresh
   // match, once ani.pm confirms it still has that episode (aniPinStatus).
   const resumeAni = !joinRoomId ? aniServerOf(resume?.server) : null;
+  // Any other Resume target opens on the MovieHub server (AC-15): one stored on `framex`, or a
+  // history item saved before ani.pm existed (`server` null). Resume targets come from resumeFrom,
+  // which always sets `server`; a fresh play from the details page (Play Season, Start over) has none.
+  const resumeFrameX = !joinRoomId && !resumeAni && resume?.server !== undefined;
   const [aniPin, setAniPin] = useState(() => (resumeAni ? { anilistId: resumeAni.anilistId, aniEpisode: resumeAni.aniEpisode, season: isTV ? resume.season || 1 : null, episode: isTV ? resume.episode || 1 : null } : null));
   const [aniPinStatus, setAniPinStatus] = useState(resumeAni ? 'checking' : null);
   const [aniLang, setAniLang] = useState(() => (resumeAni?.lang === 'dub' || resumeAni?.lang === 'sub' ? resumeAni.lang : readAniLang()));
   // Where this browser stopped on each ani.pm entry and episode ("a|ep" → second): the start point
   // when ani.pm loads that same episode again (history item, then this session's own playback).
   const aniSpots = useRef(resumeAni ? { [`${resumeAni.anilistId}|${resumeAni.aniEpisode}`]: Number(resume.t) || 0 } : {});
-  const [sourceId, setSourceId] = useState(() => (usableSource(joinServer?.sourceId, touch) ? joinServer.sourceId : resumeAni ? 'anipm' : STREAM_SOURCES[0].id));
+  // A fresh play of anime opens on ani.pm (spec 0009, AC-1 and AC-15 as amended 2026-10-26). A room
+  // link opens on the room's server and a Resume target on its own. When ani.pm has no match for the
+  // episode, the existing fallback below puts it back on the MovieHub server.
+  const [sourceId, setSourceId] = useState(() => (usableSource(joinServer?.sourceId, touch) ? joinServer.sourceId
+    : resumeAni || (!joinRoomId && !resumeFrameX && isAnimation(movie)) ? 'anipm' : STREAM_SOURCES[0].id));
+  // Still true while the play is fresh and the viewer has not picked a source themselves: a title
+  // whose genres arrive later (aniOption) can still move to ani.pm on its own, once.
+  const aniAuto = useRef(!joinRoomId && !joinServer && !resumeAni && !resumeFrameX);
   // A room link opens on the room's server; otherwise the first server of the set order (frameX.js).
   const [providerId, setProviderId] = useState(() => (usableSource(joinServer?.sourceId, touch) ? joinServer.providerId || null : FIRST_PROVIDER));
   const [providers, setProviders] = useState([]);
@@ -377,6 +389,10 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
               setAniLang(aniFrom.lang === 'dub' ? 'dub' : 'sub');
               setAutoServer(false);
               setSourceId('anipm');
+            } else {
+              // Last watched on the MovieHub server, or before ani.pm existed: reopen there (AC-15).
+              aniAuto.current = false;
+              setSourceId('framex');
             }
           }
         } catch (err) { console.error('Resume lookup:', err); }
@@ -607,6 +623,17 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     toast(`${why} Back on the MovieHub server.`, { id: 'anipm-gone', icon: '📺', duration: 6000 });
     setSourceId('framex');
   }, [aniGone]);
+
+  // Anime opens on ani.pm (see sourceId). An Animation title that is not anime (the match finds no
+  // AniList entry) goes back to the MovieHub server without a word; a title whose genres were not
+  // known at open moves to ani.pm once its match is ready, unless the viewer already chose. It waits
+  // for the history lookup, which may find a Resume target and turn this off (AC-15).
+  useEffect(() => {
+    if (!aniAuto.current || inRoom || !resolved) return;
+    if (isAniPm && aniOption.state === 'none' && !pinValid) { aniAuto.current = false; setSourceId('framex'); }
+    else if (isFrameX && aniOption.state === 'ready') { aniAuto.current = false; latest.current.chooseSource('anipm'); }
+    else if (aniOption.state !== 'checking') aniAuto.current = false;
+  }, [aniOption.state, isAniPm, isFrameX, inRoom, resolved]);
 
   // A pick in Find on ani.pm (or Reset) plays as soon as its check is done.
   const [aniPending, setAniPending] = useState(false);
@@ -979,6 +1006,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   // In a room the server is a playback action like any other: it goes to the room first (held for
   // members who may not control), and everyone else follows it.
   const chooseSource = (id) => {
+    aniAuto.current = false;
     if (id === 'anipm') { chooseAniPm(); return; }
     if (!share('server', { server: { sourceId: id, providerId: null } })) return;
     setAutoServer(false);
