@@ -16,10 +16,13 @@ No test suite and no type-checking step (plain JS/JSX) exist in this project.
 - Deployed on Vercel; `vercel.json` rewrites all paths to `/`
   for client side routing.
 - `npm run preview` serves the production build.
+- Server code is one Vercel function, `api/recommend.js` (AI chat, spec 0006); `npm run dev` serves it through the plugin in `vite.config.js`.
+- Server only env (no `VITE_` prefix, set in Vercel and `.env`): `OPENROUTER_API_KEY`, optional `OPENROUTER_MODELS`, `FIREBASE_PROJECT_ID`, `SITE_URL`. The build reads optional `ANIME_MAP_SOURCE`.
+- `npm run build` runs `prebuild` first, which downloads the anime ID map into `public/anime-map.json`. `npm run anime-map` refreshes the committed fallback.
 
 ## Build approach
 
-<TBD, set by /scope>
+Tracer Bullet: design system first, then one page at a time, each fully restyled and wired to its real logic before the next, so the app works after every step.
 
 ## Rules
 
@@ -32,6 +35,8 @@ No test suite and no type-checking step (plain JS/JSX) exist in this project.
 - Notifications use `react-hot-toast` (the single
   `<Toaster>` is mounted in `src/App.jsx`).
 - Animation uses `framer-motion`.
+- Firestore rules live only in the Firebase console, not in the repo. A new Firestore field or collection needs a console rules update.
+- `src/lib/firebase.js`, `src/components/StartupScreen.jsx` and `src/hooks/useStartupSound.js` are unused leftovers. Do not import them (StartupScreen imports a CSS file that no longer exists).
 
 ## Startup / loading system (existing — do not change)
 
@@ -143,3 +148,7 @@ Measured in real Chromium against `npm run build` output (not just assumed):
   `Loadingscreen.css` has a zero-line diff, and every pre-existing line of the
   animation logic (scroll lock, rAF phase change, `minDuration` timeout, cleanup,
   `triggerFade`, and the JSX) is byte-identical to `HEAD`.
+
+## Context files
+
+- [src/components/player/AGENTS.md](src/components/player/AGENTS.md) (the Watch player: sources, ani.pm rules, rooms, subtitles)

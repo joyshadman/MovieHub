@@ -163,7 +163,10 @@ const SettingsMenu = ({
       <div role="tabpanel" className="overflow-y-auto p-1.5 hide-scrollbar">
         {tab === 'servers' && (
           <>
-            {custom && providers.length > 0 && (
+            {/* Every frameXTV player, ours on desktop and its own on phones and tablets: a pick reloads
+                the frame on that server at the same second. Not during a desktop dub, where the
+                language was picked inside that server's own player. */}
+            {isFrameX && !dubMode && providers.length > 0 && (
               <>
                 <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-white/40">MovieHub servers · {providers.length}</p>
                 <div role="menu" aria-label="MovieHub servers">
