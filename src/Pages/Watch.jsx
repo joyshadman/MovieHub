@@ -13,8 +13,8 @@ import { doc, getDoc } from 'firebase/firestore';
 import { writePresence, activityFor } from '../services/presence';
 import { STREAM_SOURCES } from '../config/streamSources';
 import { movieApi, tmdbAuthHeaders, withTmdbKey } from '../services/movieApi';
-import { DUB_PROVIDER, FIRST_PROVIDER, fetchFrameXAudio, fetchFrameXProviders, findEmptyProviders, fetchFrameXSubtitles, loadProgress, saveProgress } from '../services/frameX';
-import { loadSubPrefs, saveSubPrefs, loadSubtitleCues, pickTrack } from '../services/subtitles';
+import { DUB_PROVIDER, FIRST_PROVIDER, fetchFrameXAudio, fetchFrameXProviders, checkProviders, fetchFrameXSubtitles, loadProgress, saveProgress } from '../services/frameX';
+import { loadSubPrefs, saveSubPrefs, loadSubtitleCues, pickTrack, findDriftRatio, scaleCues } from '../services/subtitles';
 import { recordWatch, findHistoryItem, resumeFrom } from '../services/watchHistory';
 import { createRoom, roomLink } from '../services/watchTogether';
 import { ANI_LANGS, aniPm } from '../services/aniPm';
@@ -68,6 +68,11 @@ const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-present
 const FS_HINT_MS = 6000;
 // After a tap or click on the video, how long playback gets to start before we try another server.
 const TAP_START_MS = 6000;
+// A stream that loaded (duration known) but whose time never moved, with autoplay allowed: frameXTV
+// is stuck retrying dead segments (seen 2026-10-25: Royal Champion answering 503 on every chunk).
+// A tap cannot fix that, so after this long (on top of the player's own 8 s stuck check) try
+// another server instead of showing a Play button forever.
+const STALL_START_MS = 8000;
 
 const fmt = (sec) => {
   if (!Number.isFinite(sec) || sec < 0) sec = 0;
@@ -304,13 +309,20 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   const tp = isAniPm ? ani : player;
   // Is ani.pm an option for this episode, and which entry and episode (spec 0009, state machine).
   const aniOption = useAniPmOption({ movie, isTV, season: isTV ? season : null, episode: isTV ? episode : null, lang: aniLang });
-  // Meanwhile, find the servers with nothing for this episode so the rotation skips them.
+  // Meanwhile, find the servers with nothing for this episode so the rotation skips them, and the
+  // audio languages each server states (spec 0011), shown only for the episode they were asked for.
+  const [serverAudio, setServerAudio] = useState({ key: null, audio: {} });
+  const checkKey = `${movie.id}|${season}|${episode}`;
+  const providerAudio = serverAudio.key === checkKey ? serverAudio.audio : {};
   useEffect(() => {
     if (!isFrameX || !resolved) return undefined;
     let cancelled = false;
     const key = episodeKey;
-    findEmptyProviders({ id: movie.id, isTV, season, episode }).then((empty) => {
-      if (cancelled || !empty.length) return;
+    const forAudio = checkKey;
+    checkProviders({ id: movie.id, isTV, season, episode }).then(({ empty, audio: langs }) => {
+      if (cancelled) return;
+      setServerAudio({ key: forAudio, audio: langs });
+      if (!empty.length) return;
       setTried((t) => ({ key, ids: [...new Set([...(t.key === key ? t.ids : []), ...empty])] }));
     });
     return () => { cancelled = true; };
@@ -804,6 +816,14 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     const t = setTimeout(() => rotateRef.current(), TAP_START_MS);
     return () => clearTimeout(t);
   }, [tapKey, playedKey, loadKey]);
+  // Loaded but frozen from the start while autoplay works: a dead stream, not a blocked one. Next server.
+  const stalledAtStart = custom && player.duration > 0 && player.wantPlay && player.paused
+    && playedKey !== loadKey && !player.ended && !likelyBlockedRef.current;
+  useEffect(() => {
+    if (!stalledAtStart) return undefined;
+    const t = setTimeout(() => rotateRef.current(), STALL_START_MS);
+    return () => clearTimeout(t);
+  }, [stalledAtStart, loadKey]);
   // Keyboard users: focus returns to the page after a click in the frame.
   useEffect(() => { if (playedKey === loadKey && document.activeElement === frameRef.current) frameRef.current.blur(); }, [playedKey, loadKey]);
 
@@ -896,6 +916,45 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   useEffect(() => {
     clockRef.current = { t: player.currentTime, at: performance.now(), playing: player.playing, speed };
   }, [player.currentTime, player.playing, speed]);
+
+  // --- SUBTITLE FRAME RATE FIX (spec 0011, desktop only) ---
+  // The video's length counts as known once two reports in a row agree within 1 s (over 5 minutes);
+  // it is only replaced when it later moves by more than 2%, which runs the check again.
+  const lengthSeen = useRef({ key: null, last: 0 });
+  const [knownLength, setKnownLength] = useState({ key: null, value: 0 });
+  useEffect(() => {
+    if (!custom) return;
+    const d = player.duration;
+    const prev = lengthSeen.current.key === loadKey ? lengthSeen.current.last : 0;
+    lengthSeen.current = { key: loadKey, last: d };
+    if (!(Number.isFinite(d) && d > 300 && prev > 0 && Math.abs(d - prev) <= 1)) return;
+    setKnownLength((k) => (k.key === loadKey && Math.abs(k.value - d) <= k.value * 0.02 ? k : { key: loadKey, value: d }));
+  }, [custom, loadKey, player.currentTime, player.duration]);
+  // Per file and load: the ratio found (or null), whether it is applied, and whether the notice shows.
+  // Personal: nothing here is ever sent to a Watch Together room.
+  const driftKey = `${subUrl}|${loadKey}`;
+  const [drift, setDrift] = useState({ key: null, length: 0, ratio: null, on: false, notice: false });
+  const driftNow = drift.key === driftKey ? drift : null;
+  useEffect(() => {
+    if (!custom || nativeSubs || !subUrl || subCues.url !== subUrl || !subCues.cues.length) return;
+    if (knownLength.key !== loadKey || !knownLength.value) return;
+    const length = knownLength.value;
+    setDrift((d) => {
+      if (d.key === driftKey && d.length === length) return d;
+      const ratio = findDriftRatio(subCues.cues, length);
+      return { key: driftKey, length, ratio, on: !!ratio, notice: !!ratio };
+    });
+  }, [custom, nativeSubs, subUrl, subCues, knownLength, loadKey, driftKey]);
+  const driftNotice = !!(driftNow?.ratio && driftNow.on && driftNow.notice);
+  useEffect(() => {
+    if (!driftNotice) return undefined;
+    const t = setTimeout(() => setDrift((d) => ({ ...d, notice: false })), 8000);
+    return () => clearTimeout(t);
+  }, [driftNotice, driftKey]);
+  const setDriftOn = (on) => setDrift((d) => (d.key === driftKey && d.ratio ? { ...d, on, notice: false } : d));
+  // The one place scaled cues are made; the manual offset is added on top when drawing.
+  const driftRatio = driftNow?.on ? driftNow.ratio : null;
+  const shownCues = useMemo(() => (driftRatio ? scaleCues(subCues.cues, driftRatio) : subCues.cues), [subCues.cues, driftRatio]);
 
   // --- SOURCE / SERVER CHANGES (resume from where you are) ---
   const resumeHere = () => setStartAt((isFrameX || isAniPm) && tp.currentTime > 5 ? tp.currentTime : startAt);
@@ -1310,6 +1369,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     providers,
     providerId,
     onProvider: chooseProvider,
+    providerAudio,
     subTracks: subTracks.list,
     subStatus: subTracks.status,
     subUrl,
@@ -1318,6 +1378,8 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     onSubPrefs: changeSubStyle,
     subOffset,
     onSubOffset: changeSubOffset,
+    driftFix: driftNow?.ratio ? { on: driftNow.on } : null,
+    onDriftFix: setDriftOn,
     subRoomNote: inRoom ? (together.allowed ? 'Your subtitle changes go to everyone in the room.' : 'The room sets the subtitles. Changes here are just for you.') : null,
     nativeSubs,
     isFrameX,
@@ -1480,13 +1542,32 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
 
         {custom && !nativeSubs && subUrl && subCues.url === subUrl && !frameTaps && (
           <SubtitleOverlay
-            cues={subCues.cues}
+            cues={shownCues}
             clockRef={clockRef}
             offset={subOffset}
             prefs={shownSubPrefs}
             lift={uiVisible ? (inline ? 64 : 120) : 0}
           />
         )}
+
+        {/* Subtitle frame rate fix applied (spec 0011): inside the stage so it shows in full screen too */}
+        <div role="status" className={`pointer-events-none absolute inset-x-0 z-[35] flex justify-center px-4 ${inline ? 'top-12' : 'top-20 sm:top-24'}`}>
+          <AnimatePresence>
+            {custom && driftNotice && (
+              <Motion.div
+                key="drift-notice"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="pointer-events-auto flex min-w-0 max-w-full items-center gap-3 rounded-full bg-black/80 py-1.5 pl-4 pr-1.5 text-xs font-medium text-white shadow-card backdrop-blur-md sm:text-sm"
+              >
+                <span className="min-w-0 truncate">Subtitle timing adjusted for frame rate</span>
+                <button type="button" onClick={() => setDriftOn(false)} className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-semibold text-black hover:bg-white/90">Undo</button>
+              </Motion.div>
+            )}
+          </AnimatePresence>
+        </div>
 
         {/* Play / pause / seek flash */}
         <AnimatePresence>
@@ -1610,8 +1691,9 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
                 </Ctl>
               )}
               {custom && !frameTaps && (
-                <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-white/80 backdrop-blur-md">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" /> {serverName}
+                <span className="hidden sm:inline-flex min-w-0 max-w-[22rem] items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-white/80 backdrop-blur-md">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
+                  <span className="min-w-0 truncate">{serverName}{providerId && providerAudio[providerId]?.length > 0 ? ` · ${providerAudio[providerId].join(' · ')}` : ''}</span>
                 </span>
               )}
             </div>

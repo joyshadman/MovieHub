@@ -95,12 +95,14 @@ export const fetchFrameXProviders = () => {
   return providersRequest;
 };
 
-// Servers with nothing for this title (spec 0007, 2d). Asked in the background while the player
-// opens on the first server, so the rotation can skip them instead of waiting 12 to 15 s on each.
-// Only servers frameXTV resolves on its API can be asked; Miner is fetched inside the frame itself.
-// A server that fails or is slow counts as unknown, never as empty.
-const API_CHECKED = ['titan', 'archer_queen', 'super_dragon', 'super_barbarian', 'bowler', 'balloon', 'headhunter', 'hog_rider', 'valkyrie', 'lavahound', 'giant'];
-const CHECK_TIMEOUT_MS = 20000;
+// The server check (spec 0007, 2d; spec 0011). Asked in the background while the player opens on
+// the first server: servers with nothing for this title (`empty`, so the rotation can skip them
+// instead of waiting 12 to 15 s on each) and the audio languages each server states (`audio`).
+// Every server in frameXTV's LIVE list is asked, never a written down one: frameXTV adds servers
+// and empties others while still calling them `available` (Super Dragon, 2026-10-25), and a fixed
+// list went stale within a day. A server that fails or is slow counts as unknown: not empty, no
+// languages.
+const CHECK_TIMEOUT_MS = 12000;
 const streamQuery = ({ id, isTV, season, episode }, provider) => {
   const q = new URLSearchParams({ type: isTV ? 'tv' : 'movie', id: String(id), provider });
   if (isTV) { q.set('season', String(season)); q.set('episode', String(episode)); }
@@ -108,20 +110,65 @@ const streamQuery = ({ id, isTV, season, episode }, provider) => {
 };
 // The stream API usually answers { sources: [...] }, sometimes wrapped in detail, and not always a list.
 const sourcesOf = (d) => { const list = (d?.detail || d)?.sources; return Array.isArray(list) ? list : []; };
-const emptyChecks = new Map();
-export const findEmptyProviders = (ref) => {
+
+// Audio languages a stream answer states (spec 0011): each audioTracks entry's label, or its
+// language when the label is empty or a bare "Track 2" (codes become names: "hi" → Hindi), then
+// Bowler style quality labels ("720p | English"). Default first, no repeats. Never guessed.
+const languageNames = typeof Intl !== 'undefined' && Intl.DisplayNames ? new Intl.DisplayNames(['en'], { type: 'language' }) : null;
+const languageName = (code) => {
+  try { return languageNames?.of(code) || code; } catch { return code; }
+};
+const trackName = (a) => {
+  const label = String(a?.label || '').trim();
+  if (label && !/^track \d+$/i.test(label)) return label;
+  const lang = String(a?.language || '').trim();
+  return /^[a-z]{2,3}$/i.test(lang) ? languageName(lang) : lang;
+};
+export const audioOf = (answer) => {
+  const sources = sourcesOf(answer);
+  const tracks = sources
+    .flatMap((s) => (Array.isArray(s?.audioTracks) ? s.audioTracks : []))
+    .map((a) => ({ name: trackName(a), isDefault: a?.default === true }))
+    .filter((a) => a.name);
+  const first = tracks.findIndex((a) => a.isDefault);
+  if (first > 0) tracks.unshift(...tracks.splice(first, 1));
+  const fromQuality = sources
+    .map((s) => (typeof s?.quality === 'string' && s.quality.includes('|') ? s.quality.slice(s.quality.lastIndexOf('|') + 1).trim() : ''))
+    .filter((q) => /^[A-Za-z ]{1,20}$/.test(q));
+  const seen = new Set();
+  return [...tracks.map((a) => a.name), ...fromQuality]
+    .map((n) => n.trim())
+    .filter((n) => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase()));
+};
+
+const providerChecks = new Map();
+export const checkProviders = (ref) => {
   const key = streamQuery(ref, '');
-  if (!emptyChecks.has(key)) {
+  if (!providerChecks.has(key)) {
     const timeout = () => (typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(CHECK_TIMEOUT_MS) : undefined);
-    emptyChecks.set(key, Promise.all(API_CHECKED.map((p) => fetch(`${FRAMEX_API}/stream?${streamQuery(ref, p)}`, { signal: timeout() })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => (d && sourcesOf(d).length === 0 ? p : null))
-      .catch(() => null)))
-      .then((list) => list.filter(Boolean)));
-    // Good for a few minutes: servers come and go.
-    setTimeout(() => emptyChecks.delete(key), 5 * 60 * 1000);
+    let complete = true;
+    providerChecks.set(key, fetchFrameXProviders()
+      .then((providers) => {
+        if (!providers.length) complete = false;
+        return Promise.all(providers.map(({ id: p }) => fetch(`${FRAMEX_API}/stream?${streamQuery(ref, p)}`, { signal: timeout() })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => { if (!d) complete = false; return d ? { p, d } : null; })
+          .catch(() => { complete = false; return null; })));
+      })
+      .then((answers) => {
+        const result = { empty: [], audio: {} };
+        answers.filter(Boolean).forEach(({ p, d }) => {
+          if (sourcesOf(d).length === 0) result.empty.push(p);
+          const langs = audioOf(d);
+          if (langs.length) result.audio[p] = langs;
+        });
+        // Good for a few minutes when every server answered (servers come and go); a short while
+        // when one failed, so it is asked again soon.
+        setTimeout(() => providerChecks.delete(key), complete ? 5 * 60 * 1000 : 30 * 1000);
+        return result;
+      }));
   }
-  return emptyChecks.get(key);
+  return providerChecks.get(key);
 };
 
 // Audio dubs (spec 0007). The Giant server carries every audio track of its streams (English and

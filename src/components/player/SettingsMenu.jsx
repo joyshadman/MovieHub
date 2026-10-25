@@ -104,8 +104,9 @@ const AniPmSource = ({ source, active, ani, onSource }) => {
 // Each section says plainly which part our UI controls and which part lives inside the iframe.
 const SettingsMenu = ({
   onClose, sources, sourceId, onSource, failedSources, autoSwitch, onAutoSwitch,
-  custom, providers, providerId, onProvider,
+  custom, providers, providerId, onProvider, providerAudio = {},
   subTracks, subStatus, subUrl, onSubTrack, subPrefs, onSubPrefs, subOffset, onSubOffset, nativeSubs = false, ownPlayer = false,
+  driftFix = null, onDriftFix,
   subRoomNote = null, isFrameX = true, audio = { list: [], status: 'idle' }, dubMode = false, roomAudio = null, onDub, onLeaveDub,
   speed, onSpeed, position = 'bottom-24 right-3 sm:right-6', initialTab = 'servers', style, aniPm = null,
 }) => {
@@ -169,7 +170,9 @@ const SettingsMenu = ({
                   {/* In the set order (frameX.js); frameXTV's own auto pick last, as the rotation tries it */}
                   {providers.map((p) => (
                     <Row key={p.id} active={providerId === p.id} onClick={() => onProvider(p.id)} right={p.status === 'down' ? <Tag tone="bad">Down</Tag> : p.tagline ? <Tag>{/4k/i.test(p.tagline) ? '4K' : 'HD'}</Tag> : null}>
-                      {p.name}
+                      <span className="block truncate">{p.name}</span>
+                      {/* Audio languages, only when the server itself states them (spec 0011) */}
+                      {providerAudio[p.id]?.length > 0 && <span className="block truncate text-[11px] font-normal text-white/45">{providerAudio[p.id].join(' · ')}</span>}
                     </Row>
                   ))}
                   <Row active={!providerId} onClick={() => onProvider(null)} right={<Tag>Auto</Tag>}>Best available</Row>
@@ -263,6 +266,25 @@ const SettingsMenu = ({
                     </div>
                     <p className="mt-1.5 text-[11px] leading-4 text-white/40">Words show up too early? Press +. Too late? Press −.</p>
                   </div>
+
+                  {/* Only when this file was found to be made for another frame rate (spec 0011) */}
+                  {driftFix && (
+                    <div className="px-3 pt-1 pb-1">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={driftFix.on}
+                        onClick={() => onDriftFix(!driftFix.on)}
+                        className="-mx-3 flex w-[calc(100%+1.5rem)] items-center justify-between rounded-lg px-3 py-2.5 text-sm text-white/80 hover:bg-white/[0.06]"
+                      >
+                        <span>Frame rate fix</span>
+                        <span className={`relative h-5 w-9 rounded-full motion-safe:transition-colors ${driftFix.on ? 'bg-accent' : 'bg-white/20'}`}>
+                          <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white motion-safe:transition-all ${driftFix.on ? 'left-[18px]' : 'left-0.5'}`} />
+                        </span>
+                      </button>
+                      <p className="text-[11px] leading-4 text-white/40">This file was made for a slightly different video speed, so its timing was stretched to match. Just for you.</p>
+                    </div>
+                  )}
 
                   <Choice label="Size" options={SUB_SIZES} value={subPrefs.size} onChange={(size) => onSubPrefs({ size })} />
                   <Choice

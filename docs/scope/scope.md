@@ -44,6 +44,7 @@ Ground rules for every feature in this pass: no feature, route, auth flow or dat
 | 18 | AI recommendation chat | Slice 5 | in-progress |
 | 19 | Watch Together | Slice 5 | in-progress |
 | 20 | Anime from TMDB with ani.pm backup | Slice 5 | in-progress |
+| 21 | Audio language labels and subtitle drift fix | Slice 5 | in-progress |
 
 ## Already built (enrolled for context)
 
@@ -262,6 +263,17 @@ Anime opens the TMDB details page and plays on the MovieHub server first; ani.pm
 - [ ] Verify it: `/check verify anime from TMDB with ani.pm backup`
 Spec [0009](../specs/0009-anime-tmdb-first-anipm-backup/index.md), amended by assumed spec [0010](../specs/0010-anime-section-tmdb-only.md) (TMDB matched titles only on `/anime`) · code in `src/services/animeMatch.js` (new), `scripts/build-anime-map.mjs` (new), `src/data/` (new), `src/services/aniPm.js`, `src/services/anilist.js`, `src/services/movieApi.js`, `src/config/streamSources.js`, `src/Pages/Watch.jsx`, `src/components/player/SettingsMenu.jsx`, `src/services/watchHistory.js`, `src/services/watchTogether.js`, `src/Pages/MovieDetails.jsx`, `src/Pages/Anime.jsx`, `src/components/AnimeCard.jsx`, `src/components/useAnimeLink.js` (new), `src/components/player/useAniPmPlayer.js` (new), `src/components/player/useAniPmOption.js` (new), `src/components/player/FindOnAniPm.jsx` (new), `src/Pages/AnimeRedirect.jsx` (new; the old ani.pm title and watch pages are removed) · from spec 0009
 
+### 21. Audio language labels and subtitle drift fix · in-progress
+The player shows each frameXTV server's audio language when the server itself reports it, and on desktop fixes subtitle files made for another frame rate that run past the end of the video, with a notice, Undo and a settings switch.
+**Done when:** Giant, Super Barbarian and Bowler show their languages in Settings, Servers and on the desktop badge with no extra requests, a frame rate mismatched file is scaled back with Undo and a switch, good files are never changed, and phones and rooms behave as specced.
+- [x] Design it (spec): `/architect audio language labels and subtitle drift fix`
+- [x] Build it: `/develop audio language labels and subtitle drift fix`
+   - [x] Server check returns languages; labels in Settings, Servers and on the desktop badge (AC-1, AC-2, AC-3, AC-4)
+   - [x] Drift check and cue scaling in the subtitle service (AC-5, AC-7)
+   - [x] Player wiring: drawn cues, notice with Undo, Frame rate fix switch, personal in rooms (AC-5, AC-6, AC-8)
+- [ ] Verify it: `/check verify audio language labels and subtitle drift fix`
+Spec [0011](../specs/0011-audio-labels-subtitle-drift/index.md) · code in `src/services/frameX.js`, `src/services/subtitles.js`, `src/Pages/Watch.jsx`, `src/components/player/SettingsMenu.jsx`
+
 ## Deferred
 Out of scope for the current build pass, kept so the plan stays honest.
 - **Custom video player controls**: scrubber, chapters, audio and subtitles, speed, quality, skip intro, up next. Impossible on third party iframes; needs a video source you control · needs a decision
@@ -273,6 +285,7 @@ Out of scope for the current build pass, kept so the plan stays honest.
 - **Free trial and plans text, reCAPTCHA line**: no billing or captcha behind them
 - **Editorial collections** (Award Winners, Hidden Gems): no data source · needs a decision
 - **Cleanup**: remove unused `react-icons`, fix the broken `manifest.json` link · from spec 0001
+- **Smarter subtitle picking**: choose the best fitting file per language by length (skips half movie files), and remember a viewer's manual timing offset per title · from spec 0011 · needs a decision
 
 ## Legend
 

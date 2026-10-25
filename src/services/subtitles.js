@@ -42,6 +42,29 @@ export const loadSubtitleCues = (url) => {
   return cueCache.get(url);
 };
 
+// Frame rate drift (spec 0011). A file made for 25 fps video played against a 23.976 or 24 fps copy
+// runs slow by a fixed ratio, so it drifts further out of sync as the movie goes on. Ending EARLY
+// looks just like a normal movie with long credits, so only a file that runs clearly PAST the end
+// of the video is fixed, and only when a known ratio brings it back inside.
+const DRIFT_RATIOS = [(24000 / 1001) / 25, 24 / 25];
+const DRIFT_TRIGGER = 1.02; // the file's end at least 2% past the video's end
+const STRAY_GAP_S = 60; // a "Synced by" or advert line this long after the line before it
+export const findDriftRatio = (cues, duration) => {
+  if (!Array.isArray(cues) || !cues.length || !Number.isFinite(duration) || duration <= 0) return null;
+  let n = cues.length;
+  while (n > 1 && cues[n - 1].start - cues[n - 2].end > STRAY_GAP_S) n--;
+  let lastEnd = 0;
+  for (let i = 0; i < n; i++) lastEnd = Math.max(lastEnd, cues[i].end);
+  if (lastEnd < duration * DRIFT_TRIGGER) return null;
+  const margin = Math.max(15, duration * 0.005);
+  // Both ratios can pass (they differ by 0.1%): the one landing closest to the video's end wins.
+  return DRIFT_RATIOS
+    .filter((r) => lastEnd * r <= duration + margin)
+    .sort((a, b) => Math.abs(lastEnd * a - duration) - Math.abs(lastEnd * b - duration))[0] || null;
+};
+// A new list: the cached cues stay the file's original timings, so Undo is instant.
+export const scaleCues = (cues, ratio) => cues.map((c) => ({ ...c, start: c.start * ratio, end: c.end * ratio }));
+
 // Cues showing at time t (cues are sorted by start; overlapping cues are shown together).
 export const cuesAt = (cues, t) => {
   let lo = 0;
