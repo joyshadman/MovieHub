@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet';
 import { CalendarDays, ChevronRight, Clock, Flame, Search, Sparkles, Star, Tv } from 'lucide-react';
 import { aniPm, TOP_RANGES } from '../services/aniPm';
@@ -11,6 +12,11 @@ import Chip from '../components/ui/Chip';
 import Button from '../components/ui/Button';
 import { TextField } from '../components/ui/fields';
 import { EmptyState, ErrorState, SkeletonGrid } from '../components/ui/feedback';
+import Hero from '../components/Hero';
+import { movieApi } from '../services/movieApi';
+import { formatReleaseDate } from '../utils/release';
+import { auth } from '../components/firebase';
+import Watch from './Watch';
 
 // Anime section (spec 0008): Latest episodes, Top rated (AniList ranking, playable on ani.pm), Most
 // watched, the weekly Schedule, and search, listed from ani.pm. Since spec 0010 it shows only titles
@@ -226,8 +232,62 @@ const SearchResults = ({ q }) => {
   );
 };
 
+// Hero slides: TMDB anime (Japanese animation) from five groups, picked at random on every visit.
+// Each round takes one random title per group, so every group shows before any repeats, then
+// the final order is shuffled too.
+const HERO_SLIDES = 7;
+const RECENT_DAYS = 120; // "new" and "just finished" mean within this many days
+const isoDay = (offsetDays = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const shuffle = (list) => {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+const HERO_GROUPS = [
+  { tag: 'Top rated', text: () => 'Highest rated anime', load: () => movieApi.discoverAnime('tv', { sort_by: 'vote_average.desc', 'vote_count.gte': '300' }) },
+  { tag: 'New show', text: () => 'Started airing recently', load: () => movieApi.discoverAnime('tv', { 'first_air_date.gte': isoDay(-RECENT_DAYS), 'first_air_date.lte': isoDay() }) },
+  {
+    tag: 'Upcoming',
+    text: (m) => (formatReleaseDate(m) ? `${m.type === 'movie' ? 'Releases' : 'Premieres'} ${formatReleaseDate(m)}` : 'Coming soon'),
+    load: async () => {
+      const [tv, mv] = await Promise.all([
+        movieApi.discoverAnime('tv', { 'first_air_date.gte': isoDay(1) }),
+        movieApi.discoverAnime('movie', { 'primary_release_date.gte': isoDay(1) }),
+      ]);
+      return [...tv, ...mv];
+    },
+  },
+  { tag: 'Most watched', text: () => 'Most watched right now', load: () => movieApi.discoverAnime('tv') },
+  // with_status 3 = Ended on TMDB; air_date = any episode aired in the window.
+  { tag: 'Just finished', text: () => 'Finished airing recently', load: () => movieApi.discoverAnime('tv', { with_status: '3', 'air_date.gte': isoDay(-RECENT_DAYS), 'air_date.lte': isoDay() }) },
+];
+const loadHeroSlides = async () => {
+  const pools = (await Promise.all(HERO_GROUPS.map((g) => g.load().catch(() => []))))
+    .map((list, i) => shuffle(list.filter((m) => m.backdrop)).map((m) => ({ ...m, heroBadge: { tag: HERO_GROUPS[i].tag, text: HERO_GROUPS[i].text(m) } })));
+  const seen = new Set();
+  const out = [];
+  while (out.length < HERO_SLIDES && pools.some((p) => p.length)) {
+    for (const pool of shuffle(pools)) { // random group order, so the extra slides vary too
+      let next = pool.shift();
+      while (next && seen.has(next.id)) next = pool.shift();
+      if (next && out.length < HERO_SLIDES) { seen.add(next.id); out.push(next); }
+    }
+  }
+  return shuffle(out);
+};
+
 const Anime = () => {
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const [hero, setHero] = useState({ slides: [], pending: true });
+  const [playing, setPlaying] = useState(null);
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'latest';
   const range = TOP_RANGES.some((r) => r.id === params.get('range')) ? params.get('range') : 'week';
   const q = (params.get('q') || '').trim();
@@ -243,6 +303,14 @@ const Anime = () => {
     return () => clearTimeout(t);
   }, [text, q, setParams]);
 
+  useEffect(() => {
+    let cancelled = false;
+    loadHeroSlides().then((slides) => { if (!cancelled) setHero({ slides, pending: false }); });
+    return () => { cancelled = true; };
+  }, []);
+  // No anime slides: no hero at all (Hero's own fallback would pick a random, non anime genre).
+  const showHero = hero.pending || hero.slides.length > 0;
+
   const setParam = (key, value, fallback) => setParams((p) => {
     const n = new URLSearchParams(p);
     if (value === fallback) n.delete(key); else n.set(key, value);
@@ -252,9 +320,19 @@ const Anime = () => {
   return (
     <div className="font-body text-white">
       <Helmet><title>Anime · MovieHub</title></Helmet>
+      {showHero && (
+        <Hero
+          movies={hero.slides}
+          pending={hero.pending}
+          onPlay={setPlaying}
+          onInfo={(m) => navigate(`/${m.type === 'movie' ? 'movie' : 'tv'}/${m.id}`)}
+          label="Anime"
+        />
+      )}
       <section
-        className="px-4 pb-8 pt-28 md:px-8 md:pt-32 lg:px-16"
-        style={{ backgroundImage: `radial-gradient(ellipse at top left, ${COLORS[0]}77, transparent 60%), radial-gradient(ellipse at top right, ${COLORS[1]}55, transparent 55%)` }}
+        className={`px-4 pb-8 md:px-8 lg:px-16 ${showHero ? 'pt-8 md:pt-10' : 'pt-28 md:pt-32'}`}
+        // Under the hero the band stays plain, so the hero fades straight into the page.
+        style={showHero ? undefined : { backgroundImage: `radial-gradient(ellipse at top left, ${COLORS[0]}77, transparent 60%), radial-gradient(ellipse at top right, ${COLORS[1]}55, transparent 55%)` }}
       >
         <nav aria-label="Breadcrumb">
           <ol className="flex items-center gap-1.5 text-xs text-muted">
@@ -317,6 +395,9 @@ const Anime = () => {
         )}
         <p className="mt-12 flex items-center gap-2 text-xs text-subtle"><Tv size={14} aria-hidden="true" /> Anime streams and listings by ani.pm. Ratings by AniList.</p>
       </section>
+      <AnimatePresence>
+        {playing && <Watch movie={playing} user={auth.currentUser} onClose={() => setPlaying(null)} />}
+      </AnimatePresence>
     </div>
   );
 };

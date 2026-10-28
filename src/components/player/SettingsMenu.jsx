@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion as Motion, useReducedMotion } from 'framer-motion';
-import { Check, ChevronRight, Zap, Minus, Plus, RotateCcw, AudioLines } from 'lucide-react';
+import { Check, ChevronRight, Zap, Minus, Plus, RotateCcw, AudioLines, Volume2 } from 'lucide-react';
 import { SUB_BACKGROUNDS, SUB_COLORS, SUB_POSITIONS, SUB_SIZES } from '../../services/subtitles';
 import { SubtitleText } from './SubtitleOverlay';
 import { Spinner } from '../ui/feedback';
@@ -108,6 +108,7 @@ const SettingsMenu = ({
   subTracks, subStatus, subUrl, onSubTrack, subPrefs, onSubPrefs, subOffset, onSubOffset, nativeSubs = false, ownPlayer = false,
   driftFix = null, onDriftFix,
   subRoomNote = null, isFrameX = true, audio = { list: [], status: 'idle' }, dubMode = false, roomAudio = null, onDub, onLeaveDub,
+  boostMode = false, onBoost,
   speed, onSpeed, position = 'bottom-24 right-3 sm:right-6', initialTab = 'servers', style, aniPm = null,
 }) => {
   const reduce = useReducedMotion();
@@ -346,6 +347,25 @@ const SettingsMenu = ({
                   <button type="button" onClick={onLeaveDub} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-full border border-white/20 text-xs font-semibold text-white hover:bg-white/10">Back to MovieHub controls</button>
                 )}
               </>
+            )}
+            {/* Volume boost: only frameXTV's own player can amplify (its Audio Boost, up to 150%). */}
+            {isFrameX && (
+              <div className={audio.status !== 'idle' ?'mt-4 border-t border-white/10 pt-3' : ''}>
+                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-white/40">Volume boost</p>
+                {ownPlayer ? (
+                  <p>Open the settings button inside the video, then Audio Boost. 150% is free; higher levels are locked by that player.</p>
+                ) : (
+                  <>
+                    <div role="menu" aria-label="Volume boost" className="-mx-3">
+                      <Row onClick={onBoost} right={<Volume2 size={14} className="text-white/40" aria-hidden="true" />}>Boost up to 150%</Row>
+                    </div>
+                    <p className="mt-2">It reloads right where you are in the server's own player. Then pick Audio Boost from its settings button.</p>
+                  </>
+                )}
+                {boostMode && !dubMode && (
+                  <button type="button" onClick={onLeaveDub} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-full border border-white/20 text-xs font-semibold text-white hover:bg-white/10">Back to MovieHub controls</button>
+                )}
+              </div>
             )}
           </div>
         )}

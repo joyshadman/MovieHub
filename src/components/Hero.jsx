@@ -128,8 +128,9 @@ const Hero = ({ movies = [], onPlay, onInfo, label = 'Trending', pending = false
             aria-live="polite"
           >
             <Motion.div variants={ITEM} className="inline-flex max-w-full items-center gap-2 rounded-full glass pl-1 pr-3 py-1 mb-4 md:mb-5">
-              <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white">Top 10</span>
-              <span className="truncate text-xs font-medium text-white">#{index + 1} in {activeCategory} Today</span>
+              {/* A slide may carry its own badge ({ tag, text }), e.g. the anime hero's "Upcoming". */}
+              <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white">{current.heroBadge?.tag || 'Top 10'}</span>
+              <span className="truncate text-xs font-medium text-white">{current.heroBadge?.text || `#${index + 1} in ${activeCategory} Today`}</span>
             </Motion.div>
 
             <Motion.h1 variants={ITEM} className="font-display text-[2.75rem] leading-[0.95] sm:text-display-xl text-white uppercase line-clamp-2 sm:line-clamp-3 break-words">{current.title}</Motion.h1>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { AnimatePresence, motion as Motion, useReducedMotion } from 'framer-motion';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
-import { Play, Star, Film, Plus, Check, Share2, ChevronRight, ExternalLink, MessageSquare, Home } from 'lucide-react';
+import { Play, Star, Film, Plus, Check, Share2, ChevronRight, ExternalLink, MessageSquare, Home, CalendarClock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { movieApi } from '../services/movieApi';
 import WatchPage from './Watch';
@@ -16,6 +16,7 @@ import MovieRow from '../components/MovieRow';
 import TrailerBackdrop from '../components/TrailerBackdrop';
 import { fallbackGradient } from '../utils/fallbackArt';
 import { findCategoryGenre } from '../utils/genres';
+import { isUpcoming, formatReleaseDate } from '../utils/release';
 import { subscribeHistory, findHistoryItem, resumeFrom, formatLeft } from '../services/watchHistory';
 
 const formatRuntime = (min) => {
@@ -220,6 +221,9 @@ const MovieDetails = () => {
     { label: 'Language', value: languageName(movie.language) },
     { label: 'Status', value: movie.status !== 'Unknown' ? movie.status : null },
   ].filter((f) => f.value);
+  // Not out yet (TMDB date ahead, or a dateless movie still in production): no Play, show when.
+  const upcoming = isUpcoming(movie, type);
+  const releaseOn = formatReleaseDate(movie);
   const resume = resumeFrom(findHistoryItem(history, movie.id, type));
   const canResume = !!resume && (resume.t > 0 || (type === 'tv' && (resume.season > 1 || resume.episode > 1)));
   const resumeLabel = resume ? [type === 'tv' ? `S${resume.season} · E${resume.episode}` : null, resume.t > 0 ? formatLeft(resume.leftSec) : null].filter(Boolean).join(' · ') : '';
@@ -302,7 +306,15 @@ const MovieDetails = () => {
             {type === 'movie' && movie.runtime ? <span>{formatRuntime(movie.runtime)}</span> : null}
             {type === 'tv' && movie.seasons ? <span>{movie.seasons} season{movie.seasons > 1 ? 's' : ''}</span> : null}
             <Badge>{type === 'tv' ? 'Series' : 'Movie'}</Badge>
+            {upcoming && <Badge className="border-accent bg-accent/20 text-accent-text">Upcoming</Badge>}
           </Motion.div>
+
+          {upcoming && (
+            <Motion.p variants={HERO_ITEM} className="mt-4 inline-flex items-center gap-2 rounded-full border border-accent/40 bg-black/60 px-4 py-2 text-sm font-semibold text-white">
+              <CalendarClock size={16} className="text-accent-text" aria-hidden="true" />
+              Not released yet{releaseOn ? ` · ${type === 'tv' ? 'Premieres' : 'Releases'} ${releaseOn}` : ''}
+            </Motion.p>
+          )}
 
           {rating > 0 && (
             <Motion.p variants={HERO_ITEM} className="mt-3 inline-flex items-center gap-1.5 text-base font-semibold text-rating">
@@ -313,16 +325,22 @@ const MovieDetails = () => {
           )}
 
           <Motion.div variants={HERO_ITEM} className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <Button
-              variant="light"
-              size="lg"
-              onClick={() => openPlayer(resumeWins ? resume : linked || undefined)}
-              icon={<Play size={18} className="fill-black" aria-hidden="true" />}
-              className="min-w-[132px]"
-              aria-label={resumeWins ? `Resume ${movie.title}, ${resumeLabel}` : `${playLabel}, ${movie.title}`}
-            >
-              {playLabel}
-            </Button>
+            {upcoming ? (
+              <Button variant="light" size="lg" disabled icon={<CalendarClock size={18} aria-hidden="true" />} className="min-w-[132px]">
+                Not released yet
+              </Button>
+            ) : (
+              <Button
+                variant="light"
+                size="lg"
+                onClick={() => openPlayer(resumeWins ? resume : linked || undefined)}
+                icon={<Play size={18} className="fill-black" aria-hidden="true" />}
+                className="min-w-[132px]"
+                aria-label={resumeWins ? `Resume ${movie.title}, ${resumeLabel}` : `${playLabel}, ${movie.title}`}
+              >
+                {playLabel}
+              </Button>
+            )}
             {/* Phones get an icon only trailer button so all four controls fit on one row. */}
             <span className="contents sm:hidden">
               <IconButton
@@ -363,7 +381,7 @@ const MovieDetails = () => {
           </Motion.div>
 
           {/* Where you left off (spec 0004): episode, time left, progress, and a fresh start */}
-          {canResume && (
+          {canResume && !upcoming && (
             <Motion.div variants={HERO_ITEM} className="mt-5 w-full max-w-xs">
               <div className="flex items-center justify-between gap-3 text-xs text-white/75">
                 <span>{resumeLabel || 'Continue watching'}</span>

@@ -217,6 +217,8 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   const [providers, setProviders] = useState([]);
   // Audio dubs (spec 0007): only frameXTV's own player can switch audio, so desktop reloads in it.
   const [dubMode, setDubMode] = useState(false);
+  // Volume boost: same idea. Only frameXTV's own player has Audio Boost (no command or URL for it).
+  const [boostMode, setBoostMode] = useState(false);
   const [audio, setAudio] = useState({ key: null, list: [], status: 'idle' });
   const [roomAudio, setRoomAudio] = useState(null); // a Watch Together room's dub language
   // Phones open inline (player on top, details below). Full screen ("immersive") is real fullscreen +
@@ -271,14 +273,14 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   // Phones and tablets use frameXTV's OWN player (its controls, full screen and subtitle menu),
   // sandboxed (see FRAME_SANDBOX): no pop ups, no new tabs, no redirects of this page. Desktop is
   // unchanged: our player, no sandbox, backups offered.
-  // Desktop also uses it while picking an audio dub (dubMode).
-  const ownControls = touch || dubMode || isAniPm;
+  // Desktop also uses it while picking an audio dub (dubMode) or a volume boost (boostMode).
+  const ownControls = touch || dubMode || boostMode || isAniPm;
   const custom = isFrameX && !ownControls;
   const ownFrameX = isFrameX && ownControls;
   // ani.pm reloads only when its entry or episode changes (Sub or Dub switches in place).
   const loadKey = isAniPm
     ? `anipm|${aniLoaded?.anilistId || ''}|${aniLoaded?.aniEpisode || ''}|${reloadKey}`
-    : `${sourceId}|${providerId || 'auto'}|${season}|${episode}|${reloadKey}${dubMode ? '|own' : ''}`;
+    : `${sourceId}|${providerId || 'auto'}|${season}|${episode}|${reloadKey}${dubMode || boostMode ? '|own' : ''}`;
   const episodeKey = `${season}|${episode}|${reloadKey}`;
   const poster = movie.backdrop_path ? `https://image.tmdb.org/t/p/w1280${movie.backdrop_path}` : (movie.backdrop ? String(movie.backdrop).replace('/t/p/original', '/t/p/w1280') : null);
   const progressRef = { id: movie.id, isTV, season, episode };
@@ -555,7 +557,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     setStartAt(Math.max(0, t));
     setFailedSources((prev) => prev.filter((f) => f !== next.sourceId));
     // ani.pm: the room's entry and episode load from the room itself (see ANI.PM below).
-    if (next.sourceId === 'anipm') setDubMode(false);
+    if (next.sourceId === 'anipm') { setDubMode(false); setBoostMode(false); }
     setSourceId(next.sourceId);
     setProviderId(next.providerId || null);
     setBackupLoading(true);
@@ -996,6 +998,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     if (!share('server', { server, audio })) return;
     setAutoServer(false);
     setDubMode(false);
+    setBoostMode(false);
     setAniPin(null);
     setAniPinStatus(null);
     if (inRoom) setStartAt(together.expectedTime());
@@ -1013,6 +1016,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     resumeHere();
     setFailedSources((prev) => prev.filter((f) => f !== id));
     setSourceId(id);
+    setBoostMode(false);
     setBackupLoading(true);
     setShieldActive(true);
     setPanel(null);
@@ -1073,9 +1077,22 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     enterDub(t);
     toast(`Room audio: ${audio.label}. Pick it from the audio button inside the video.`, { id: 'dub', icon: '🎧', duration: 8000 });
   };
+  // Volume boost, for this viewer only: reload at the same second on the same server in frameXTV's
+  // own player, where Settings > Audio Boost gives up to 150% (200% and up sit behind frameXTV's
+  // wallet gate). Our slider stops at 100%: the audio is inside a cross origin frame we can not amplify.
+  const enterBoost = () => {
+    resumeHere();
+    setBoostMode(true);
+    setBackupLoading(true);
+    setShieldActive(true);
+    setPanel(null);
+    toast('Open the settings button inside the video, then Audio Boost.', { id: 'boost', icon: '🔊', duration: 6000 });
+  };
+  // Leaves the own player for either reason (dub or boost).
   const leaveDub = () => {
     resumeHere();
     setDubMode(false);
+    setBoostMode(false);
     setPanel(null);
   };
   // --- VOLUME / SPEED ---
@@ -1416,6 +1433,8 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     roomAudio: inRoom ? roomAudio : null,
     onDub: chooseDub,
     onLeaveDub: leaveDub,
+    boostMode: boostMode && !touch,
+    onBoost: enterBoost,
     ownPlayer: ownControls && isFrameX,
     speed,
     onSpeed: applySpeed,
@@ -1728,8 +1747,10 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
           </div>
           {!custom && !inline && (
             <p className="pointer-events-none mt-2 ml-14 text-[11px] text-white/45">
-              {dubMode && !touch ? (inRoom && roomAudio ? `Room audio: ${roomAudio.label}. Pick it from the audio button inside the video · ` : 'Audio language: use the audio button inside the video · ') : `${source.name} is a backup source with its own player · `}
-              <button type="button" onClick={dubMode && !touch ? leaveDub : () => chooseSource('framex')} className="pointer-events-auto underline hover:text-white">{dubMode && !touch ? 'back to MovieHub controls' : 'back to our player'}</button>
+              {dubMode && !touch ? (inRoom && roomAudio ? `Room audio: ${roomAudio.label}. Pick it from the audio button inside the video · ` : 'Audio language: use the audio button inside the video · ')
+                : boostMode && !touch && isFrameX ? 'Volume boost: open the settings button inside the video, then Audio Boost · '
+                : `${source.name} is a backup source with its own player · `}
+              <button type="button" onClick={(dubMode || (boostMode && isFrameX)) && !touch ? leaveDub : () => chooseSource('framex')} className="pointer-events-auto underline hover:text-white">{(dubMode || (boostMode && isFrameX)) && !touch ? 'back to MovieHub controls' : 'back to our player'}</button>
             </p>
           )}
         </div>
@@ -1765,6 +1786,14 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
                     onChange={(e) => applyVolume(Number(e.target.value))}
                     className="hidden md:block w-0 opacity-0 group-hover/vol:w-24 group-hover/vol:opacity-100 focus:w-24 focus:opacity-100 motion-safe:transition-all duration-300 accent-accent cursor-pointer"
                   />
+                  <button
+                    type="button"
+                    onClick={enterBoost}
+                    title="Volume boost (opens the server's own player)"
+                    className="hidden md:block ml-0 w-0 overflow-hidden whitespace-nowrap rounded-full border border-white/25 py-0.5 text-[11px] font-bold uppercase tracking-[0.06em] text-white/80 opacity-0 hover:bg-white/10 hover:text-white group-hover/vol:ml-2 group-hover/vol:w-auto group-hover/vol:px-2 group-hover/vol:opacity-100 focus:ml-2 focus:w-auto focus:px-2 focus:opacity-100"
+                  >
+                    Boost
+                  </button>
                 </div>
                 <span className="ml-2 hidden sm:block text-sm tabular-nums text-white/80">
                   {fmt(player.currentTime)} <span className="text-white/40">/ {fmt(player.duration)}</span>

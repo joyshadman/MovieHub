@@ -22,7 +22,7 @@ The full screen Watch player: the page is `src/Pages/Watch.jsx`, and the hooks a
 - TMDB season and episode are the only numbering the site shows and stores. ani.pm entry and episode numbers are derived (`resolveEpisode`) for the frame and kept in `server` so other devices play the same episode.
 - Which source a viewing starts on: a room link opens on the room's `server`, then a Resume target on its stored `server.sourceId`, else a fresh play (anime starts on ani.pm). A hand pick lasts only for that viewing (spec 0009, AC-15).
 - In a room every member loads the room's server and ani.pm entry, never their own match. `season`, `episode` and `server` change in one write.
-- Our own controls and subtitles exist only on desktop frameXTV. Phones, tablets, dub mode and ani.pm use the frame's own controls (`ownControls`).
+- Our own controls and subtitles exist only on desktop frameXTV. Phones, tablets, dub mode, volume boost mode (`boostMode`) and ani.pm use the frame's own controls (`ownControls`).
 - frameXTV's JSON API is called through `/fx` (rewritten in `vercel.json`, proxied in `vite.config.js`), never straight from the browser.
 
 ## Gotchas
@@ -30,6 +30,7 @@ The full screen Watch player: the page is `src/Pages/Watch.jsx`, and the hooks a
 - Every frame is sandboxed with `FRAME_SANDBOX` (no pop ups, no top navigation) except ani.pm. Its terms require it to run unsandboxed, uncovered, with no click interception, so never put an overlay or a sandbox on it.
 - ani.pm and the anime map load only for TMDB genre Animation (id 16, `isAnimation`). Non anime titles must never touch them.
 - `public/anime-map.json` is built by `prebuild` and git ignored. Corrections for everyone go in `src/data/animeOverrides.json`; the committed fallback is refreshed with `npm run anime-map`.
+- Our volume never goes above 1: frameXTV's `setVolume` writes `video.volume` directly, and the audio sits in a cross origin frame we can not amplify. Boost exists only as frameXTV's own Audio Boost menu (150% free, higher levels behind its wallet gate), so "Boost" reloads in its own player (`enterBoost`), for this viewer only.
 - Firestore rules are not in the repo. A new field on rooms or history needs a rules update in the Firebase console.
 - `Watch.jsx` is large and stateful: many effects read the latest handlers through `latest.current`. Check the existing ref before adding a new effect that calls `chooseSource` or similar.
 

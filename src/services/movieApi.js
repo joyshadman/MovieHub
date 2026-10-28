@@ -45,6 +45,7 @@ const formatItem = (item, typeOverride = null) => {
     image: getImageUrl(item.poster_path, IMAGE_BASE),
     backdrop: getImageUrl(item.backdrop_path, BACKDROP_BASE),
     year: (item.release_date || item.first_air_date || "2026").split("-")[0],
+    releaseDate: item.release_date || item.first_air_date || null,
     type: mediaType,
     rating: item.vote_average || 0,
     overview: item.overview || "No description available.",
@@ -186,6 +187,24 @@ export const movieApi = {
     }
   },
 
+  // UPCOMING MOVIES: first release still ahead (TMDB's /movie/upcoming also lists ones already out)
+  getUpcoming: async (page = 1) => {
+    try {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      const tomorrow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const response = await tmdbFetch(
+        `${BASE_URL}/discover/movie?primary_release_date.gte=${tomorrow}&sort_by=popularity.desc&page=${page}`,
+        getOptions()
+      );
+      if (!response.ok) throw new Error("API Failure");
+      const data = await response.json();
+      return (data.results || []).map(item => formatItem(item, "movie"));
+    } catch {
+      return [];
+    }
+  },
+
   search: async (query, page = 1) => {
     try {
       const response = await tmdbFetch(
@@ -268,6 +287,20 @@ export const movieApi = {
       };
     } catch {
       return { results: [], totalPages: 0 };
+    }
+  },
+
+  // ANIME DISCOVER with extra TMDB discover filters (sort, dates, status), for the /anime hero
+  discoverAnime: async (type = "tv", params = {}) => {
+    try {
+      const endpoint = type === "movie" ? "movie" : "tv";
+      const q = new URLSearchParams({ with_genres: "16", with_original_language: "ja", sort_by: "popularity.desc", ...params });
+      const response = await tmdbFetch(`${BASE_URL}/discover/${endpoint}?${q}`, getOptions());
+      if (!response.ok) throw new Error("API Failure");
+      const data = await response.json();
+      return (data.results || []).map(i => formatItem(i, endpoint));
+    } catch {
+      return [];
     }
   },
 

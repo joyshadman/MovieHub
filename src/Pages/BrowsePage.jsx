@@ -7,6 +7,22 @@ import Hero from '../components/Hero';
 import MovieRow from '../components/MovieRow';
 import Watch from './Watch';
 import { ErrorState } from '../components/ui/feedback';
+import { CATEGORY_GENRES, TV_GENRE_MAP, findCategoryGenre, genreName } from '../utils/genres';
+
+// One row per Categories page genre. TV has its own ids for some genres (TV_GENRE_MAP), so several
+// movie genres can land on one TV genre: that row shows once, named after the TV genre, and links to
+// the Categories tile of the same id when there is one.
+const genreRows = (type) => {
+  if (type !== 'tv') return CATEGORY_GENRES.map((g) => ({ title: g.name, key: `g${g.id}`, genre: g.id, to: `/categories/${g.id}` }));
+  const seen = new Set();
+  return CATEGORY_GENRES.flatMap((g) => {
+    const tvId = TV_GENRE_MAP[g.id] ?? g.id;
+    if (seen.has(tvId)) return [];
+    seen.add(tvId);
+    const tile = findCategoryGenre(tvId) || g;
+    return [{ title: genreName(tvId) || g.name, key: `g${tvId}`, genre: tvId, to: `/categories/${tile.id}?type=tv` }];
+  });
+};
 
 const CONFIG = {
   movie: {
@@ -15,10 +31,7 @@ const CONFIG = {
       { title: 'Trending Movies', key: 'trending' },
       { title: 'Popular Movies', key: 'popular' },
       { title: 'Top Rated Movies', key: 'topRated' },
-      { title: 'Action', key: 'g28', genre: 28, to: '/categories/28' },
-      { title: 'Comedy', key: 'g35', genre: 35, to: '/categories/35' },
-      { title: 'Sci-Fi', key: 'g878', genre: 878, to: '/categories/878' },
-      { title: 'Drama', key: 'g18', genre: 18, to: '/categories/18' },
+      ...genreRows('movie'),
     ],
   },
   tv: {
@@ -27,10 +40,7 @@ const CONFIG = {
       { title: 'Trending Series', key: 'trending' },
       { title: 'Popular Series', key: 'popular' },
       { title: 'Top Rated Series', key: 'topRated' },
-      { title: 'Action & Adventure', key: 'g10759', genre: 10759, to: '/categories/28?type=tv' },
-      { title: 'Comedy', key: 'g35', genre: 35, to: '/categories/35?type=tv' },
-      { title: 'Sci-Fi & Fantasy', key: 'g10765', genre: 10765, to: '/categories/878?type=tv' },
-      { title: 'Drama', key: 'g18', genre: 18, to: '/categories/18?type=tv' },
+      ...genreRows('tv'),
     ],
   },
 };

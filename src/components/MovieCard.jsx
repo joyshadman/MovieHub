@@ -3,6 +3,7 @@ import { Star, Plus, Check, Loader2, Play } from 'lucide-react';
 import { useWatchlist } from '../context/WatchlistContext';
 import { fallbackGradient } from '../utils/fallbackArt';
 import { primaryGenre } from '../utils/genres';
+import { isUpcoming } from '../utils/release';
 import HoverPreview from './HoverPreview';
 import { HOVER_DELAY_MS, canHoverPreview } from '../utils/hoverPreview';
 
@@ -31,7 +32,8 @@ const MovieCard = React.memo(({ movie, onClick, meta, showSave = true }) => {
     return date ? String(date).split('-')[0] : null;
   }, [movie.release_date, movie.first_air_date, movie.year]);
 
-  const metaLine = meta ?? [releaseYear, primaryGenre(movie)].filter(Boolean).join(' • ');
+  const upcoming = isUpcoming(movie);
+  const metaLine = meta ??[releaseYear, primaryGenre(movie)].filter(Boolean).join(' • ');
   const saved = watchlist?.isSaved(movie.id);
   const busy = watchlist?.isPending(movie.id);
   const showArt = posterUrl && !imgFailed;
@@ -99,7 +101,12 @@ const MovieCard = React.memo(({ movie, onClick, meta, showSave = true }) => {
           <Play size={18} className="ml-0.5 fill-white text-white" />
         </span>
 
-        {rating && (
+        {/* Not out yet: the tag takes the rating's place (a rating before release means little). */}
+        {upcoming ? (
+          <span className="absolute top-2.5 right-2.5 rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white shadow-glow">
+            Upcoming
+          </span>
+        ) : rating && (
           <div className="absolute top-2.5 right-2.5 flex items-center gap-1 rounded-full bg-black/70 border border-line px-2 py-0.5">
             <Star size={11} className="fill-rating text-rating" aria-hidden="true" />
             <span className="text-[11px] font-semibold text-white">{rating}</span>
@@ -117,7 +124,7 @@ const MovieCard = React.memo(({ movie, onClick, meta, showSave = true }) => {
         type="button"
         onClick={() => onClick?.(movie)}
         className="absolute inset-0 rounded-card"
-        aria-label={`${title}${releaseYear ? `, ${releaseYear}` : ''}`}
+        aria-label={`${title}${releaseYear ? `, ${releaseYear}` : ''}${upcoming ? ', upcoming' : ''}`}
       />
 
       {showSave && watchlist && (

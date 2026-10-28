@@ -41,6 +41,7 @@ const Home = () => {
   const [animeMovies, setAnimeMovies] = useState([]);
   const [romanceMovies, setRomanceMovies] = useState([]);
   const [topInRegion, setTopInRegion] = useState([]);
+  const [upcomingMovies, setUpcomingMovies] = useState([]);
   // { movie, resume? }: the title open in the player, and where to start it.
   const [playing, setPlaying] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -59,6 +60,7 @@ const Home = () => {
 
     const secondaryFetchers = [
       { fn: () => movieApi.getPopularInRegion(region), set: setTopInRegion },
+      { fn: () => movieApi.getUpcoming(1), set: setUpcomingMovies },
       { fn: () => movieApi.getTopRated('movie'), set: setTopRatedMovies },
       { fn: () => movieApi.getTopRated('tv'), set: setTopRatedSeries },
       { fn: () => movieApi.getByGenre(28), set: setActionMovies },
@@ -137,6 +139,7 @@ const Home = () => {
     { title: 'Trending Now', data: trendingMovies, to: '/movies' },
     { title: `Top 10 Movies in ${regionName(region)} Today`, data: topInRegion, ranked: true },
     { title: 'Trending Series', data: trendingSeries, to: '/tv' },
+    { title: 'Upcoming Movies', data: upcomingMovies },
     { title: 'Top Rated Movies', data: topRatedMovies, to: '/movies' },
     { title: 'Top Rated Series', data: topRatedSeries, to: '/tv' },
     { title: 'Action Packed', data: actionMovies, to: '/categories/28' },

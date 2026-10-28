@@ -11,6 +11,9 @@ No test suite and no type-checking step (plain JS/JSX) exist in this project.
 - Firebase is initialised once in `src/components/firebase.jsx`
   (exports `auth`, `db`, `googleProvider`); import from there.
 - All TMDB calls go through `src/services/movieApi.js`.
+- Whether a title is out yet (Upcoming tag, "Not released yet") comes only from `isUpcoming` in `src/utils/release.js`.
+- The genre rows on `/movies` and `/tv` are built from `CATEGORY_GENRES` in `src/utils/genres.js` (TV ids via `TV_GENRE_MAP`), so a genre added there gets a Categories tile and a row.
+- `Hero` (`src/components/Hero.jsx`) shows "Top 10 · #N in <label> Today" unless a slide carries its own `heroBadge: { tag, text }` (the `/anime` hero uses this).
 - Env vars (in `.env`, git ignored): `VITE_TMDB_READ_TOKEN`,
   `VITE_TMDB_API_KEY`, `VITE_ADMIN_EMAILS`.
 - Deployed on Vercel; `vercel.json` rewrites all paths to `/`
