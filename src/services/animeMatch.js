@@ -206,3 +206,69 @@ export const toTmdb = (anilistId, aniEpisode, seasonCounts) => {
   }
   return { type, tmdbId, season: seasons[seasons.length - 1] || null, episode: null };
 };
+
+// The AniList ids this title can legitimately play, including the next split part and the next
+// season from the generated map (spec 0016). A frame event with any other id is ignored.
+export const activeIdsFor = ({ type, tmdbId, season, entries } = {}) => {
+  const ids = new Set();
+  const add = (a) => { const id = Number(a); if (Number.isSafeInteger(id) && id > 0) ids.add(id); };
+  (entries || []).forEach((x) => add(x?.a));
+  const all = loadedMap?.byTmdb?.[`${type}:${tmdbId}`] || [];
+  all.forEach((x) => {
+    const s = x?.s;
+    if (type === 'movie' || s === null || Math.abs(Number(s) - Number(season)) <= 1) add(x?.a);
+  });
+  return [...ids];
+};
+
+// Split a running AniList episode across the seasons TMDB lists. Needs every earlier season count.
+const seasonOfRun = (running, seasonCounts) => {
+  const seasons = Object.keys(seasonCounts || {}).map(Number).filter((s) => s > 0).sort((a, b) => a - b);
+  if (!seasons.length) return null;
+  let left = running;
+  for (const s of seasons) {
+    const count = Number(seasonCounts[s]);
+    if (!Number.isFinite(count) || count <= 0) return null;
+    if (left <= count) return { season: s, episode: left };
+    left -= count;
+  }
+  return null;
+};
+
+// ani.pm episode to TMDB season and episode, for a change made inside the frame (spec 0016).
+// Active entries win because they include a manual pick. The generated map covers a part or season
+// that is not in those entries, and seasonCounts splits whole show runs. `season` chooses between
+// entries when more than one could describe the same AniList episode.
+export const reverseEpisode = (anilistId, aniEpisode, { type, tmdbId, season, entries, seasonCounts } = {}) => {
+  const id = Number(anilistId);
+  const ep = Number(aniEpisode);
+  if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(ep) || ep <= 0) return { unavailable: 'invalid' };
+
+  const options = [];
+  // Order all active parts together: a part with no stored offset gets the offset of the parts
+  // before it, so pressing next across a split boundary maps back to the right TMDB episode.
+  orderParts(entries || []).filter((x) => Number(x.a) === id).forEach((part) => {
+    if (Number(part.episodes) > 0 && ep > Number(part.episodes)) return; // outside this split part
+    const running = ep + (Number(part.o) || 0);
+    if (type === 'movie') options.push({ season: null, episode: 1 });
+    else if (part.s === null || part.s === undefined) options.push(seasonOfRun(running, seasonCounts));
+    else if (Number(part.s) > 0) options.push({ season: Number(part.s), episode: running });
+  });
+
+  const hit = loadedMap?.byAnilist?.[id];
+  if (hit && String(hit[0]) === type && String(hit[1]) === String(tmdbId)) {
+    const running = ep + (Number(hit[3]) || 0);
+    if (type === 'movie') options.push({ season: null, episode: 1 });
+    else if (hit[2] === null) options.push(seasonOfRun(running, seasonCounts));
+    else if (Number(hit[2]) > 0) options.push({ season: Number(hit[2]), episode: running });
+  }
+
+  const found = options.find((x) => x && Number(x.season) === Number(season)) || options.find(Boolean);
+  if (!found) return { unavailable: 'none' };
+  if (type === 'movie') return { type, tmdbId, season: null, episode: 1 };
+  if (!Number.isSafeInteger(found.episode) || found.episode <= 0) return { unavailable: 'none' };
+  const count = Number(seasonCounts?.[found.season]);
+  if (!Number.isFinite(count)) return { unavailable: 'counts' };
+  if (found.episode > count) return { unavailable: 'outside' };
+  return { type, tmdbId, season: found.season, episode: found.episode };
+};

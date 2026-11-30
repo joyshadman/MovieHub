@@ -21,7 +21,7 @@ import { ANI_LANGS, aniPm } from '../services/aniPm';
 import { useFrameXPlayer } from '../components/player/useFrameXPlayer';
 import { useAniPmPlayer } from '../components/player/useAniPmPlayer';
 import { useAniPmOption } from '../components/player/useAniPmOption';
-import { isAnimation } from '../services/animeMatch';
+import { activeIdsFor, isAnimation, reverseEpisode } from '../services/animeMatch';
 import FindOnAniPm from '../components/player/FindOnAniPm';
 import { useWatchTogether } from '../components/player/useWatchTogether';
 import TogetherPanel, { KnockToast } from '../components/player/TogetherPanel';
@@ -56,6 +56,8 @@ const aniServerOf = (server) => (server?.sourceId === 'anipm' && server.anilistI
 const HIDE_UI_MS = 3000;
 const BACKUP_TIMEOUT_MS = 12000;
 const NEXT_UP_SECONDS = 8;
+// A frame event that never produces a getState reply leaves no write; this bounds the local sync state.
+const ANI_SYNC_READ_MS = 8000; // matches the ani.pm command reply timeout
 // Resume points go to Firestore history at most this often while the video plays (spec 0004).
 const HISTORY_SAVE_SEC = 15;
 // Without an answer from history by then, start anyway (S1 E1, or the local resume point).
@@ -269,7 +271,10 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   const isAniPm = source.id === 'anipm';
   // The AniList entry and episode the ani.pm frame plays, with the TMDB season and episode it is
   // for. Set from the room, a resume pin or the option (see "ANI.PM" below), never guessed here.
-  const [aniLoaded, setAniLoaded] = useState(null);
+  const [aniLoaded, setAniLoaded] = useState(null); // the entry the frame is actually on; follows an internal ani.pm change
+  const [frameLoad, setFrameLoad] = useState(null); // the entry the iframe URL was built with; changes only on an explicit load
+  const internalHold = useRef(false); // while true, an internal change owns the picker and the frame keeps running
+  const skipHistory = useRef(0); // the generic episode effect leaves the first write to the change handler
   // Phones and tablets use frameXTV's OWN player (its controls, full screen and subtitle menu),
   // sandboxed (see FRAME_SANDBOX): no pop ups, no new tabs, no redirects of this page. Desktop is
   // unchanged: our player, no sandbox, backups offered.
@@ -279,7 +284,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   const ownFrameX = isFrameX && ownControls;
   // ani.pm reloads only when its entry or episode changes (Sub or Dub switches in place).
   const loadKey = isAniPm
-    ? `anipm|${aniLoaded?.anilistId || ''}|${aniLoaded?.aniEpisode || ''}|${reloadKey}`
+    ? `anipm|${frameLoad?.anilistId || ''}|${frameLoad?.aniEpisode || ''}|${reloadKey}`
     : `${sourceId}|${providerId || 'auto'}|${season}|${episode}|${reloadKey}${dubMode || boostMode ? '|own' : ''}`;
   const episodeKey = `${season}|${episode}|${reloadKey}`;
   const poster = movie.backdrop_path ? `https://image.tmdb.org/t/p/w1280${movie.backdrop_path}` : (movie.backdrop ? String(movie.backdrop).replace('/t/p/original', '/t/p/w1280') : null);
@@ -315,14 +320,25 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   const likelyBlockedRef = useRef(false);
   const handleFrameXSilent = useCallback(() => { if (!likelyBlockedRef.current) rotateRef.current(); }, []);
   const player = useFrameXPlayer({ frameRef, active: isFrameX, loadKey, onFail: handleFrameXFail, onSilent: handleFrameXSilent });
-  // ani.pm's player: the viewer's own actions inside its controls go to the room (see onAniUser).
-  const aniUserRef = useRef(() => {});
-  const onAniUser = useCallback((action, data) => aniUserRef.current(action, data), []);
-  const ani = useAniPmPlayer({ frameRef, active: isAniPm && !!aniLoaded, loadKey, lang: aniLang, onUserAction: onAniUser });
-  // The player that reports time: history, the room and the next episode countdown read this one.
-  const tp = isAniPm ? ani : player;
   // Is ani.pm an option for this episode, and which entry and episode (spec 0009, state machine).
   const aniOption = useAniPmOption({ movie, isTV, season: isTV ? season : null, episode: isTV ? episode : null, lang: aniLang });
+  // Only AniList ids belonging to this TMDB title can drive a history or room write (spec 0016).
+  const allowedAniIds = useMemo(() => activeIdsFor({
+    type: isTV ? 'tv' : 'movie', tmdbId: movie.id, season: isTV ? season : null, entries: aniOption.entries,
+  }), [aniOption.entries, isTV, movie.id, season]);
+  // ani.pm's player: actions inside its controls and episode changes made inside its frame come here.
+  const aniUserRef = useRef(() => {});
+  const onAniUser = useCallback((action, data) => aniUserRef.current(action, data), []);
+  const aniEpisodeRef = useRef(() => {});
+  const onAniEpisode = useCallback((change) => aniEpisodeRef.current(change), []);
+  const ani = useAniPmPlayer({
+    frameRef, active: isAniPm && !!frameLoad, loadKey, lang: aniLang, allowedIds: allowedAniIds,
+    known: aniLoaded, onUserAction: onAniUser, onEpisodeChange: onAniEpisode,
+  });
+  const aniBridgeRef = useRef(ani);
+  aniBridgeRef.current = ani;
+  // The player that reports time: history, the room and the next episode countdown read this one.
+  const tp = isAniPm ? ani : player;
   // Meanwhile, find the servers with nothing for this episode so the rotation skips them, and the
   // audio languages each server states (spec 0011), shown only for the episode they were asked for.
   const [serverAudio, setServerAudio] = useState({ key: null, audio: {} });
@@ -445,7 +461,10 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     if (!uid || !resolved || !aniInStep) return;
     recordWatch(uid, movie, { season: s, episode: e, t, duration, server: historyServer }).catch((err) => console.error('History update:', err));
   };
-  useEffect(() => { if (resolved && uid && movie.id && aniInStep) recordRef.current(); }, [resolved, uid, movie.id, season, episode, aniInStep, isAniPm]);
+  useEffect(() => {
+    if (skipHistory.current > 0) { skipHistory.current -= 1; return; }
+    if (resolved && uid && movie.id && aniInStep) recordRef.current();
+  }, [resolved, uid, movie.id, season, episode, aniInStep, isAniPm]);
 
   // --- TRACKER (existing behavior) ---
   useEffect(() => {
@@ -526,7 +545,17 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
 
   // `t` given (Watch Together): start there instead of this browser's resume point.
   const roomIdRef = useRef(joinRoomId);
-  const loadEpisode = useCallback((s, e, t) => {
+  const loadEpisode = useCallback((s, e, t, fromServer, expectedAni) => {
+    internalHold.current = null; // an explicit load takes the picker back from an internal change
+    const target = expectedAni || (fromServer?.sourceId === 'anipm' && fromServer.anilistId && fromServer.aniEpisode
+      ? { anilistId: fromServer.anilistId, aniEpisode: fromServer.aniEpisode } : null);
+    if (target) {
+      aniBridgeRef.current.expectEpisode(target.anilistId, target.aniEpisode);
+      // An explicit load rebuilds the URL, so both the current state and the frame identity move.
+      const entry = { anilistId: target.anilistId, aniEpisode: target.aniEpisode, season: isTV ? s : null, episode: isTV ? e : 1 };
+      setAniLoaded(entry);
+      setFrameLoad(entry);
+    }
     if (autoServerRef.current && !roomIdRef.current) setProviderId(FIRST_PROVIDER);
     setSeason(s);
     setEpisode(e);
@@ -557,12 +586,22 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     setStartAt(Math.max(0, t));
     setFailedSources((prev) => prev.filter((f) => f !== next.sourceId));
     // ani.pm: the room's entry and episode load from the room itself (see ANI.PM below).
-    if (next.sourceId === 'anipm') { setDubMode(false); setBoostMode(false); }
+    if (next.sourceId === 'anipm') {
+      internalHold.current = null;
+      if (next.anilistId && next.aniEpisode) {
+        aniBridgeRef.current.expectEpisode(next.anilistId, next.aniEpisode);
+        const entry = { anilistId: next.anilistId, aniEpisode: next.aniEpisode, season: isTV ? season : null, episode: isTV ? episode : 1 };
+        setAniLoaded(entry);
+        setFrameLoad(entry);
+      }
+      setDubMode(false);
+      setBoostMode(false);
+    }
     setSourceId(next.sourceId);
     setProviderId(next.providerId || null);
     setBackupLoading(true);
     setShieldActive(true);
-  }, [touch]);
+  }, [touch, isTV, season, episode]);
   // The room's subtitles changed (spec 0007): applied by the subtitle section below.
   const applyRoomSubsRef = useRef(() => {});
   const followSubs = useCallback((subs) => applyRoomSubsRef.current(subs), []);
@@ -590,8 +629,17 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     else if (aniOption.state === 'checking' && onThisEpisode(aniLoaded)) aniWanted = aniLoaded;
   }
   useEffect(() => {
+    if (!isAniPm) { internalHold.current = false; return; }
+    if (internalHold.current) {
+      // The internal change owns the picker. Let go once our match agrees with the entry the frame
+      // actually moved to, so later explicit loads are followed again. frameLoad stays put.
+      if (sameAni(aniLoaded, aniWanted)) internalHold.current = false;
+      return;
+    }
     setAniLoaded((cur) => (sameAni(cur, aniWanted) ? cur : aniWanted));
-  }, [aniWanted?.anilistId, aniWanted?.aniEpisode, aniWanted?.season, aniWanted?.episode]);
+    setFrameLoad((cur) => (sameAni(cur, aniWanted) ? cur : aniWanted));
+  }, [isAniPm, aniWanted?.anilistId, aniWanted?.aniEpisode, aniWanted?.season, aniWanted?.episode,
+    aniLoaded?.anilistId, aniLoaded?.aniEpisode, aniLoaded?.season, aniLoaded?.episode]);
 
   // Resume on ani.pm: only once ani.pm confirms that episode; otherwise the MovieHub server at the
   // same second, and say so (AC-10).
@@ -664,13 +712,11 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
 
   // The ad tab note: the first time ani.pm loads in this browser, chosen by the viewer or the room.
   const [aniNote, setAniNote] = useState(false);
-  useEffect(() => { if (isAniPm && aniLoaded && firstAniPmVisit()) setAniNote(true); }, [isAniPm, !!aniLoaded]);
+  useEffect(() => { if (isAniPm && frameLoad && firstAniPmVisit()) setAniNote(true); }, [isAniPm, !!frameLoad]);
 
   // The viewer's own play, pause, seek or language change inside ani.pm's controls (echoes of our
   // commands never arrive here). In a room it is published like our own buttons; a member who may
   // not control is put back to the room's state after 0.5 s, once per action (AC-9).
-  const aniRef = useRef(ani);
-  aniRef.current = ani;
   const togetherRef = useRef(together);
   togetherRef.current = together;
   const putBack = useRef(null);
@@ -685,7 +731,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     clearTimeout(putBack.current);
     putBack.current = setTimeout(() => {
       const room = togetherRef.current;
-      const p = aniRef.current;
+      const p = aniBridgeRef.current;
       if (!room.room) return;
       p.seek(room.expectedTime());
       if (room.room.playing) p.play(); else p.pause();
@@ -727,7 +773,10 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   // Jump to the host: a seek when our controls drive the video, else a reload at that second.
   const syncNow = () => {
     const t = together.expectedTime();
-    if (together.room?.season && (together.room.season !== season || together.room.episode !== episode)) { loadEpisode(together.room.season, together.room.episode, t); return; }
+    if (together.room?.season && (together.room.season !== season || together.room.episode !== episode)) {
+      loadEpisode(together.room.season, together.room.episode, t, together.room.server?.sourceId === 'anipm' ? together.room.server : undefined);
+      return;
+    }
     if ((custom || isAniPm) && tp.duration > 0) {
       tp.seek(t);
       if (together.room?.playing) tp.play(); else if (isAniPm) tp.pause();
@@ -767,22 +816,129 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   // AniList entry and episode go in the same write (spec 0009); an episode ani.pm does not have
   // moves the room back to the MovieHub server.
   const goToEpisode = useCallback(async (s, e) => {
-    if (isAniPm && inRoom && together.allowed) {
+    if (isAniPm) {
       const next = await aniOption.resolveFor(s, e);
-      const server = next.state === 'ready'
-        ? { sourceId: 'anipm', providerId: null, ...next.target }
-        : { sourceId: 'framex', providerId: null };
-      if (!share('episode', { season: s, episode: e, position: 0, playing: true, server })) return;
-      if (next.state !== 'ready') {
-        toast(`${next.reason || 'Not on ani.pm'}. The room is back on the MovieHub server.`, { id: 'anipm-gone', icon: '📺' });
-        setSourceId('framex');
+      const target = next.state === 'ready' ? next.target : null;
+      const server = target ? { sourceId: 'anipm', providerId: null, ...target } : { sourceId: 'framex', providerId: null };
+      if (inRoom) {
+        if (!share('episode', { season: s, episode: e, position: 0, playing: true, server })) return;
+        if (!target) {
+          toast(`${next.reason || 'Not on ani.pm'}. The room is back on the MovieHub server.`, { id: 'anipm-gone', icon: '📺' });
+          setSourceId('framex');
+        }
+        loadEpisode(s, e, 0, server, target);
+      } else {
+        if (!share('episode', { season: s, episode: e, position: 0, playing: true })) return;
+        if (!target) {
+          toast(`${next.reason || 'Not on ani.pm'}. Opening on the MovieHub server.`, { id: 'anipm-gone', icon: '📺' });
+          setSourceId('framex');
+        }
+        loadEpisode(s, e, undefined, undefined, target);
       }
-      loadEpisode(s, e, 0);
       return;
     }
     if (!share('episode', { season: s, episode: e, position: 0, playing: true })) return;
     loadEpisode(s, e, inRoom ? 0 : undefined);
   }, [loadEpisode, together.act, together.allowed, inRoom, isAniPm, aniOption.resolveFor]);
+
+  // A next or previous press inside ani.pm itself (spec 0016). The bridge has already read fresh
+  // state and checked its origin, id and episode. One read at a time, latest sequence wins, and a
+  // failed step writes nothing so the last good Continue Watching row stays put.
+  const aniSync = useRef({ phase: 'idle', seq: 0, timer: null });
+  const aniPutBack = useRef(null);
+  useEffect(() => () => { clearTimeout(aniSync.current.timer); clearTimeout(aniPutBack.current); }, []);
+  aniEpisodeRef.current = async (change) => {
+    if (!isAniPm || !frameLoad) return;
+    const seq = Number(change.seq) || 0;
+    if (seq < aniSync.current.seq) return;
+    clearTimeout(aniPutBack.current);
+    const clearRead = () => { clearTimeout(aniSync.current.timer); aniSync.current.timer = null; };
+    const finish = () => { if (aniSync.current.seq === seq) { clearRead(); aniSync.current.phase = 'idle'; } };
+    const failed = (message, id) => {
+      if (aniSync.current.seq !== seq) return;
+      clearRead();
+      aniSync.current.phase = 'failed';
+      toast(message, { id, icon: '📺', duration: 5000 });
+      finish();
+    };
+    clearRead();
+    aniSync.current = {
+      phase: 'reading', seq,
+      timer: setTimeout(() => {
+        if (aniSync.current.seq !== seq || aniSync.current.phase !== 'reading') return;
+        // Move past this sequence so a reply that arrives late can never be applied.
+        clearRead();
+        aniSync.current.seq = seq + 1;
+        aniSync.current.phase = 'idle';
+        toast('Could not read that episode from ani.pm. Nothing was saved.', { id: 'anipm-read', icon: '📺', duration: 5000 });
+      }, ANI_SYNC_READ_MS),
+    };
+    const anilistId = Number(change.anilistId);
+    const aniEpisode = Number(change.episode);
+    const lang = change.lang === 'dub' ? 'dub' : 'sub';
+    // A room guest in host controls mode goes back to the room episode in the same frame.
+    if (inRoom && !together.allowed) {
+      clearRead();
+      aniSync.current.phase = 'applying';
+      const roomServer = together.room?.server;
+      const backId = Number(roomServer?.anilistId) || frameLoad.anilistId;
+      const backEp = Number(roomServer?.aniEpisode) || frameLoad.aniEpisode;
+      const backLang = together.room?.audio?.lang === 'dub' || together.room?.audio?.lang === 'sub'
+        ? together.room.audio.lang : lang;
+      aniPutBack.current = setTimeout(() => {
+        aniBridgeRef.current.expectEpisode(backId, backEp);
+        aniBridgeRef.current.send('loadEpisode', { episode: backEp, lang: backLang, start: 0 }).catch(() => {});
+      }, 500);
+      toast('The host controls playback in this room', { id: 'host-only', icon: '👥' });
+      finish();
+      return;
+    }
+
+    clearRead();
+    aniSync.current.phase = 'applying';
+    const mapped = reverseEpisode(anilistId, aniEpisode, {
+      type: isTV ? 'tv' : 'movie', tmdbId: movie.id, season: isTV ? season : null,
+      entries: aniOption.entries, seasonCounts: aniOption.basics?.seasonCounts,
+    });
+    if (mapped.unavailable) {
+      failed(mapped.unavailable === 'counts' || mapped.unavailable === 'outside'
+        ? 'That episode is not in MovieHub’s episode list. Keeping the last saved one.'
+        : 'Could not match that episode on MovieHub. Keeping the last saved one.', 'anipm-unmapped');
+      return;
+    }
+    // Check the exact entry the frame loaded, not a fresh forward guess that could name a different part.
+    const available = await aniOption.checkEntry(anilistId, aniEpisode, lang);
+    if (aniSync.current.seq !== seq || aniSync.current.phase !== 'applying') return; // a newer press won
+    if (available.state !== 'ready') {
+      failed(`${available.reason || 'Could not check ani.pm right now'}. Keeping the last saved one.`, 'anipm-unavailable');
+      return;
+    }
+
+    const server = { sourceId: 'anipm', providerId: null, anilistId, aniEpisode, lang };
+    internalHold.current = true;
+    if (isTV) { setSeason(mapped.season); setEpisode(mapped.episode); }
+    setAniLang(lang);
+    // Only the current state follows the frame. frameLoad stays put, so the iframe never remounts.
+    setAniLoaded({ anilistId, aniEpisode, season: isTV ? mapped.season : null, episode: isTV ? mapped.episode : 1 });
+    aniSpots.current[`${anilistId}|${aniEpisode}`] = 0;
+    setStartAt(0);
+    setNextUp(null);
+    setEndedFor(null);
+    // The generic episode effect writes on a season or episode change. Only skip when it will
+    // really run, so a same-episode entry swap does not swallow the next legitimate write.
+    const wasInStep = !isAniPm || (!!aniLoaded && (!isTV || (aniLoaded.season === season && aniLoaded.episode === episode)));
+    if (!wasInStep || (isTV && (mapped.season !== season || mapped.episode !== episode))) skipHistory.current += 1;
+    if (uid) {
+      recordWatch(uid, movie, { season: mapped.season, episode: mapped.episode, t: 0, duration: 0, server })
+        .catch(() => toast('Could not save your place. It will save again in a moment.', { id: 'anipm-history', icon: '📺' }));
+    }
+    if (inRoom && together.allowed) {
+      together.act('episode', {
+        season: mapped.season, episode: mapped.episode, position: 0, playing: !change.paused, server,
+      }, () => toast('Could not update the room. Try again.', { id: 'anipm-room', icon: '👥' }));
+    }
+    finish();
+  };
 
   const handleNextEpisode = useCallback(() => {
     if (episode < episodesList.length) goToEpisode(season, episode + 1);
@@ -996,6 +1152,11 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     const server = { sourceId: 'anipm', providerId: null, ...aniOption.target };
     const audio = { lang: aniLang, label: aniLang === 'dub' ? 'Dub' : 'Sub', at: Date.now() };
     if (!share('server', { server, audio })) return;
+    internalHold.current = null;
+    aniBridgeRef.current.expectEpisode(server.anilistId, server.aniEpisode);
+    const entry = { anilistId: server.anilistId, aniEpisode: server.aniEpisode, season: isTV ? season : null, episode: isTV ? episode : 1 };
+    setAniLoaded(entry);
+    setFrameLoad(entry);
     setAutoServer(false);
     setDubMode(false);
     setBoostMode(false);
@@ -1030,6 +1191,9 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   };
   const reload = () => {
     resumeHere();
+    // A reload is explicit, so rebuild the URL from the episode the frame is actually on after an
+    // internal ani.pm change rather than the entry it was first loaded with.
+    if (isAniPm && aniLoaded) setFrameLoad(aniLoaded);
     setReloadKey((k) => k + 1);
     setBackupLoading(true);
     setShieldActive(true);
@@ -1281,9 +1445,9 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
 
   // ani.pm starts at the room's second in a room, else where this browser (or the history item)
   // left that same entry and episode, else at 0 (spec 0009, Value sourcing).
-  const aniStart = aniLoaded ? (inRoom ? startAt : aniSpots.current[`${aniLoaded.anilistId}|${aniLoaded.aniEpisode}`] || 0) : 0;
+  const aniStart = frameLoad ? (inRoom ? startAt : aniSpots.current[`${frameLoad.anilistId}|${frameLoad.aniEpisode}`] || 0) : 0;
   const iframeSrc = useMemo(
-    () => source.url({ id: movie.id, isTV, season, episode, start: isAniPm ? aniStart : startAt, provider: providerId, title, poster, ownControls, anilistId: aniLoaded?.anilistId, aniEpisode: aniLoaded?.aniEpisode, lang: aniLang }),
+    () => source.url({ id: movie.id, isTV, season, episode, start: isAniPm ? aniStart : startAt, provider: providerId, title, poster, ownControls, anilistId: frameLoad?.anilistId, aniEpisode: frameLoad?.aniEpisode, lang: aniLang }),
     [loadKey]
   );
 

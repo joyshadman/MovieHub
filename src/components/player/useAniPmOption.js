@@ -16,17 +16,17 @@ const NOT_YET = 'Not on ani.pm yet';
 const NO_DUB = 'No dub on ani.pm';
 
 // Is this episode on ani.pm, in this language?
-const checkTarget = async (target, lang, via) => {
+const checkTarget = async (target, lang, via, entries) => {
   let series;
   try { series = await aniPm.series(target.anilistId); } catch (err) {
-    if (err?.status === 404) return { state: 'unavailable', reason: NOT_ON, target, via };
+    if (err?.status === 404) return { state: 'unavailable', reason: NOT_ON, target, entries, via };
     throw err;
   }
   const ep = (series?.episodeList || []).find((e) => Number(e.number) === target.aniEpisode);
   const availability = { sub: !!ep?.available?.sub, dub: !!ep?.available?.dub };
-  if (!availability.sub && !availability.dub) return { state: 'unavailable', reason: NOT_YET, target, availability, via };
-  if (lang === 'dub' && !availability.dub) return { state: 'unavailable', reason: NO_DUB, target, availability, via };
-  return { state: 'ready', target, availability, via };
+  if (!availability.sub && !availability.dub) return { state: 'unavailable', reason: NOT_YET, target, availability, entries, via };
+  if (lang === 'dub' && !availability.dub) return { state: 'unavailable', reason: NO_DUB, target, availability, entries, via };
+  return { state: 'ready', target, availability, entries, via };
 };
 
 // The whole check for one TMDB season and episode. Throws when something can not be reached.
@@ -43,8 +43,8 @@ export const checkAniPm = async ({ type, tmdbId, basics, season, episode, lang }
     rememberParts(type, tmdbId, season, entries, m.via);
   }
   const r = resolveEpisode({ entries }, { type, season, episode, seasonCounts: basics.seasonCounts });
-  if (r.unavailable) return { state: 'unavailable', reason: NOT_ON, via: m.via };
-  return checkTarget(r, lang, m.via);
+  if (r.unavailable) return { state: 'unavailable', reason: NOT_ON, entries, via: m.via };
+  return checkTarget(r, lang, m.via, entries);
 };
 
 const hasGenres = (movie) => (Array.isArray(movie?.genreIds) && movie.genreIds.length > 0) || (Array.isArray(movie?.genres) && movie.genres.length > 0);
@@ -90,6 +90,11 @@ export const useAniPmOption = ({ movie, isTV, season, episode, lang }) => {
   const resolveFor = useCallback((s, e) => (b && b !== 'error'
     ? checkAniPm({ type, tmdbId: movie.id, basics: b, season: s, episode: e, lang }).catch(() => ({ state: 'error' }))
     : Promise.resolve({ state: 'error' })), [b, type, movie.id, lang]);
+  // An episode change made inside ani.pm names the exact entry it loaded (spec 0016). Check that
+  // entry and language directly instead of asking the forward mapper for a possibly different part.
+  const checkEntry = useCallback((id, ep, useLang = lang) => checkTarget(
+    { anilistId: Number(id), aniEpisode: Number(ep) }, useLang, 'frame',
+  ).catch(() => ({ state: 'error' })), [lang]);
 
-  return { ...current, basics: b && b !== 'error' ? b : null, retry, pickMedia, resetPick, resolveFor };
+  return { ...current, basics: b && b !== 'error' ? b : null, retry, pickMedia, resetPick, resolveFor, checkEntry };
 };

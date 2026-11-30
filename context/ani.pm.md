@@ -485,6 +485,18 @@ fresh state.
                                       `message`
   -----------------------------------------------------------------------
 
+Observed while building spec 0016: `episodechange` arrives as
+`{ ns: 'anipm.player', v: 1, event: 'episodechange', data }`. The SDK copies
+any `data` that carries both `status` and `episode` into its own state, and a
+ready player's state may also carry `anilistId`, `episode`, `lang`,
+`currentTime`, `duration` and `paused`; `hasPrevious` and `hasNext` may come in
+the same event family. The
+`ready` event is emitted again after an episode change, with the new state in
+`data`. MovieHub treats both events as a signal only and calls `getState` for
+the values it writes, because the frame is the authority for the episode it
+actually loaded. Both messages must still be checked for the exact frame
+window and the `https://ani.pm` origin.
+
 ## 7. postMessage protocol
 
 The SDK uses messages exchanged between the host page and the iframe.

@@ -5,6 +5,9 @@ const NO_RESPONSE_MS = 15000; // no answer to hello by then: "ani.pm did not res
 const HELLO_EVERY_MS = 3000; // hello again until it answers (its page may still be starting)
 const ECHO_MS = 1500; // an event this soon after our own matching command is our echo, not a person
 const SEEK_JUMP_SEC = 2; // a time jump this much beyond the wall clock is a seek
+const EPISODE_READ_MS = 8000; // matches the command reply timeout, so a late state can not apply
+
+const episodeKey = (anilistId, episode) => `${anilistId}|${episode}`;
 
 const fresh = (key, lang) => ({
   key, connected: false, ready: false, currentTime: 0, duration: 0, paused: true, buffering: false,
@@ -16,7 +19,7 @@ const fresh = (key, lang) => ({
 // Together follows it the same way. ani.pm stays unmodified: we only send commands and read events.
 // `onUserAction(action, data)` gets the viewer's own play, pause, seek and language changes made
 // inside ani.pm's controls; echoes of our own commands are never reported.
-export const useAniPmPlayer = ({ frameRef, active, loadKey, lang, onUserAction }) => {
+export const useAniPmPlayer = ({ frameRef, active, loadKey, lang, allowedIds, known, onUserAction, onEpisodeChange }) => {
   const [state, setState] = useState(() => fresh(loadKey, lang));
   if (state.key !== loadKey) setState(fresh(loadKey, lang));
 
@@ -29,6 +32,26 @@ export const useAniPmPlayer = ({ frameRef, active, loadKey, lang, onUserAction }
   const autoPlay = useRef(true); // the load's own autoplay start is not a person pressing play
   const onUserRef = useRef(onUserAction);
   useEffect(() => { onUserRef.current = onUserAction; }, [onUserAction]);
+  // Episode changes made inside ani.pm (spec 0016). Events name the change, getState is the truth.
+  const onEpisodeRef = useRef(onEpisodeChange);
+  const allowedRef = useRef(allowedIds);
+  const knownRef = useRef(known);
+  const seenEpisode = useRef(null);
+  const expected = useRef(null);
+  const readTicket = useRef(0);
+  const sequence = useRef(0);
+  useEffect(() => { onEpisodeRef.current = onEpisodeChange; }, [onEpisodeChange]);
+  useEffect(() => { allowedRef.current = allowedIds; }, [allowedIds]);
+  useEffect(() => { knownRef.current = known; }, [known]);
+
+  // Our own episode buttons and room follows say which entry they loaded, so the frame's repeated
+  // ready is consumed instead of being treated as a new change.
+  const expectEpisode = useCallback((anilistId, aniEpisode) => {
+    const id = Number(anilistId);
+    const ep = Number(aniEpisode);
+    if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(ep) || ep <= 0) return;
+    expected.current = { key: episodeKey(id, ep), at: Date.now() };
+  }, []);
 
   useEffect(() => {
     if (!active) return undefined;
@@ -37,15 +60,69 @@ export const useAniPmPlayer = ({ frameRef, active, loadKey, lang, onUserAction }
     lastTick.current = null;
     autoPlay.current = true;
     clock.current = { t: 0, duration: 0, ended: false };
+    seenEpisode.current = knownRef.current ? episodeKey(knownRef.current.anilistId, knownRef.current.aniEpisode) : null;
+    readTicket.current += 1;
+    let alive = true;
     const c = aniPmPlayer(() => frameRef.current?.contentWindow);
     channel.current = c;
     const echo = (cmd) => Date.now() - (sentAt.current[cmd] || 0) < ECHO_MS;
     const user = (action, data) => onUserRef.current?.(action, data);
     const markReady = () => { readyRef.current = true; };
+    // A new episode starts at zero. The reset is not a seek, and its first play is the frame's own.
+    const resetFor = (st) => {
+      const duration = Number(st.duration) || 0;
+      lastTick.current = null;
+      lastSeekReport.current = Date.now();
+      autoPlay.current = true;
+      clock.current = { t: 0, duration, ended: false };
+      setState((s) => ({
+        ...s, connected: true, ready: true, currentTime: 0, duration, buffering: false, ended: false,
+        paused: typeof st.paused === 'boolean' ? st.paused : s.paused,
+        lang: st.lang === 'dub' ? 'dub' : st.lang === 'sub' ? 'sub' : s.lang,
+        noResponse: false, failed: null, autoplayBlocked: false,
+      }));
+    };
+    // Every event asks for fresh state, but only the newest ticket may apply it. A late reply from
+    // an older press, a timeout, or a reply after unmount is ignored without touching our state.
+    const readState = () => {
+      if (!alive) return;
+      const ticket = ++readTicket.current;
+      if (expected.current && Date.now() - expected.current.at > EPISODE_READ_MS) expected.current = null;
+      c.send('getState').then((result) => {
+        if (!alive || ticket !== readTicket.current) return;
+        const st = result?.state || result || {};
+        const id = Number(st.anilistId);
+        const ep = Number(st.episode);
+        const valid = Number.isSafeInteger(id) && id > 0 && Number.isSafeInteger(ep) && ep > 0
+          && (allowedRef.current || []).some((x) => Number(x) === id);
+        if (!valid) return; // quiet: a wrong origin, id or episode is never written
+        const key = episodeKey(id, ep);
+        const mine = !!expected.current && expected.current.key === key;
+        if (mine) expected.current = null;
+        if (key !== seenEpisode.current || mine) {
+          seenEpisode.current = key;
+          resetFor(st);
+          if (!mine) onEpisodeRef.current?.({
+            ...st, anilistId: id, episode: ep,
+            hasPrevious: st.hasPrevious === true, hasNext: st.hasNext === true,
+            seq: ++sequence.current,
+          });
+        } else {
+          setState((s) => ({
+            ...s, ready: true, duration: Number(st.duration) || s.duration,
+            paused: typeof st.paused === 'boolean' ? st.paused : s.paused,
+          }));
+        }
+      }).catch(() => { /* timeout, bad reply or unmount: keep the last good state */ });
+    };
     const off = c.on(({ event, data }) => {
       if (event === 'ready') {
+        const repeat = readyRef.current;
         markReady();
         setState((s) => ({ ...s, connected: true, ready: true, noResponse: false, failed: null, duration: Number(data.duration) || s.duration }));
+        if (repeat) readState();
+      } else if (event === 'episodechange') {
+        readState();
       } else if (event === 'timeupdate') {
         const t = Number(data.currentTime) || 0;
         const now = Date.now();
@@ -105,7 +182,7 @@ export const useAniPmPlayer = ({ frameRef, active, loadKey, lang, onUserAction }
     const noResponse = setTimeout(() => {
       if (!readyRef.current) setState((s) => (s.ready ? s : { ...s, noResponse: true }));
     }, NO_RESPONSE_MS);
-    return () => { off(); clearTimeout(noResponse); c.destroy(); if (channel.current === c) channel.current = null; };
+    return () => { alive = false; off(); clearTimeout(noResponse); c.destroy(); if (channel.current === c) channel.current = null; };
   }, [active, loadKey, frameRef]);
 
   // The frame finished loading: say hello (ani.pm only sends events after it), and again until it answers.
@@ -156,6 +233,6 @@ export const useAniPmPlayer = ({ frameRef, active, loadKey, lang, onUserAction }
     ready: isFresh && state.ready,
     ended: isFresh && state.ended,
     playing: isFresh && state.ready && !state.paused,
-    connect, send, play, pause, toggle, seek, setLanguage,
+    connect, send, play, pause, toggle, seek, setLanguage, expectEpisode,
   };
 };

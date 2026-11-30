@@ -212,3 +212,5 @@ Added by the 2026-10-26 amendment:
 - [ ] `docs/video-player.md` will need an ani.pm section after the build (`/sync`).
 - [ ] AniList's public API has a rate limit (about 90 requests a minute as of my knowledge; verify current). Search runs only on demand and is cached for 7 days, which should stay well under it.
 - [ ] Optional later: an ani.pm app with a publishable key adds analytics and default player settings; not needed for this feature.
+
+Related: [0016 episode change sync](../0016-anipm-episode-change-sync/index.md) handles next and previous pressed inside ani.pm itself, without reloading the frame.

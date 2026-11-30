@@ -99,7 +99,7 @@ export const useWatchTogether = ({ roomId, user, player, season, episode, server
 
   // --- PUBLISH: a person's own action (Watch.jsx calls it from its buttons) ---
   // Returns false when this member may not control the room, so the caller can hold the action.
-  const act = useCallback((action, state = {}) => {
+  const act = useCallback((action, state = {}, onError) => {
     if (!roomId || !room || !syncing) return true; // no live room: act locally as usual
     if (!canControl(room, uid)) return false;
     // Mark ours so we do not "correct" our own action before the room echoes it back.
@@ -113,7 +113,7 @@ export const useWatchTogether = ({ roomId, user, player, season, episode, server
       episode,
       server,
       ...state,
-    }).catch((err) => console.error('Room update:', err));
+    }).catch((err) => { console.error('Room update:', err); onError?.(err); });
     return true;
   }, [roomId, room, syncing, user, uid, player.paused, player.currentTime, player.duration, season, episode, server]);
 
@@ -149,7 +149,7 @@ export const useWatchTogether = ({ roomId, user, player, season, episode, server
         const key = `${room.season}|${room.episode}|${room.updatedAt}`;
         if (episodeFor.current !== key) {
           episodeFor.current = key;
-          onEpisodeRef.current?.(room.season, room.episode, expectedTime());
+          onEpisodeRef.current?.(room.season, room.episode, expectedTime(), room.server);
         }
         return;
       }

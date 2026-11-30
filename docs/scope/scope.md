@@ -46,6 +46,9 @@ Ground rules for every feature in this pass: no feature, route, auth flow or dat
 | 20 | Anime from TMDB with ani.pm backup | Slice 5 | in-progress |
 | 21 | Audio language labels and subtitle drift fix | Slice 5 | in-progress |
 | 22 | Trailer reels | Slice 5 | in-progress |
+| 23 | ani.pm episode change sync | Slice 6 | in-progress |
+| 24 | Smooth Continue Watching row | Slice 6 | planned |
+| 25 | About page explanation copy | Slice 6 | planned |
 
 ## Already built (enrolled for context)
 
@@ -287,6 +290,30 @@ A full screen feed of up to 20 daily trending movie and show trailers you watch 
    - [x] Loading, empty and error states, plus regression checks on trailers and startup (AC-2, AC-8, AC-11)
 - [ ] Verify it: `/check verify trailer reels`
 Spec [0012](../specs/0012-trailer-reels/index.md) with assumed random feed decision [0015](../specs/0015-random-reel-trailers/index.md) · code in `src/Pages/Reels.jsx`, `src/components/ReelPlayer.jsx`, `src/utils/reels.js`, `src/services/movieApi.js`, `src/App.jsx`, `src/components/Navbar.jsx`, `src/Pages/MovieDetails.jsx` · /architect should ratify 0015
+
+## Slice 6: Watch and page polish
+
+### 23. ani.pm episode change sync · in-progress
+An episode change made inside ani.pm itself should move the Continue Watching row you already have to the new TMDB season and episode, with the exact ani.pm entry that played it. This finishes the gap left by row 20 for the next and previous controls inside ani.pm, and it keeps a Watch Together room on the same episode.
+**Done when:** next and previous inside ani.pm update the existing history row at once with season, episode and the ani.pm entry, Resume opens that episode on the same entry, room episode state follows in the same change, and non anime titles are untouched.
+- [x] Design it (spec): `/architect ani.pm episode change sync`
+- [ ] Build it: `/develop ani.pm episode change sync`
+   - [x] Bridge capture: `episodechange` and repeated `ready`, fresh `getState`, strict validation, expected change markers and playback reset (AC-1, AC-9, AC-10, AC-14)
+   - [x] Reverse mapping and Watch handler: active match entries, generated map fallback, season counts, state machine and coalescing, with in-place picker updates (AC-2, AC-6, AC-7, AC-8, AC-9)
+   - [x] Writes and room rules: history at second 0 with duration 0, combined room episode write, host mode putback, signed out and failure handling (AC-3, AC-4, AC-5, AC-13, AC-15)
+   - [ ] Docs and regressions: observed payload, spec 0009 pointer, console rules check, non anime and frozen startup checks, no remount or duplicate writes (AC-11, AC-12, AC-14, AC-15)
+- [ ] Verify it: `/check verify ani.pm episode change sync`
+Spec [0016](../specs/0016-anipm-episode-change-sync/index.md) · code in `src/components/player/useAniPmPlayer.js`, `src/Pages/Watch.jsx`, `src/services/animeMatch.js`, `src/components/player/useAniPmOption.js`, `context/ani.pm.md`, `docs/specs/0009-anime-tmdb-first-anipm-backup/index.md`
+
+### 24. Smooth Continue Watching row
+Make the Continue Watching row on Home follow a pointer or finger while you drag and ease to the nearest card when you let go. Keep the same cards, progress, remove action, arrows and keyboard access.
+**Done when:** the row follows the drag without stutter on phone and desktop, cards snap with gentle easing, arrows and keys still work, reduced motion turns the slide off, and the row still reads real history data.
+- [ ] Build it: `/develop smooth Continue Watching row`
+
+### 25. About page explanation copy
+Replace the hero and opening explanation so the page says what MovieHub is and what this About page shows. The layout, section anchors, live updates, online users list and admin controls stay as they are.
+**Done when:** the hero and intro use short friendly words about the site and the page, every section and anchor still works, updates and admin actions still work, and no card or layout changes.
+- [ ] Build it: `/develop About page explanation copy`
 
 ## Deferred
 Out of scope for the current build pass, kept so the plan stays honest.
