@@ -155,6 +155,15 @@ export const movieApi = {
     }
   },
 
+  // Daily trending for the reels feed. Unlike getTrending this throws on failure, so the page can
+  // show a retry instead of an ordinary empty state. Formats each item with its own media type.
+  getTrendingForReels: async (type) => {
+    const response = await tmdbFetch(`${BASE_URL}/trending/${type}/day`, getOptions());
+    if (!response.ok) throw new Error("API Failure");
+    const data = await response.json();
+    return (data.results || []).map((item) => formatItem(item, item.media_type || type));
+  },
+
   // TOP RATED (Movies / TV)
   getTopRated: async (type = "movie") => {
     try {

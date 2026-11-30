@@ -45,6 +45,7 @@ Ground rules for every feature in this pass: no feature, route, auth flow or dat
 | 19 | Watch Together | Slice 5 | in-progress |
 | 20 | Anime from TMDB with ani.pm backup | Slice 5 | in-progress |
 | 21 | Audio language labels and subtitle drift fix | Slice 5 | in-progress |
+| 22 | Trailer reels | Slice 5 | in-progress |
 
 ## Already built (enrolled for context)
 
@@ -275,6 +276,18 @@ The player shows each frameXTV server's audio language when the server itself re
 - [ ] Verify it: `/check verify audio language labels and subtitle drift fix`
 Spec [0011](../specs/0011-audio-labels-subtitle-drift/index.md) · code in `src/services/frameX.js`, `src/services/subtitles.js`, `src/Pages/Watch.jsx`, `src/components/player/SettingsMenu.jsx`
 
+### 22. Trailer reels · in-progress · assumed decision (spec 0015)
+A full screen feed of up to 20 daily trending movie and show trailers you watch one at a time, with sound controls and a way through to the title page and player. The feed reuses the TMDB YouTube trailer keys and embed protocol the app already has, so it needs no new data source.
+**Done when:** a viewer opens reels, watches one trailer at a time with working sound controls, moves to the next by swipe or tap, reaches the title page and play, and the feed works on phone, tablet and desktop without changing existing trailers or the frozen startup.
+- [x] Design it (spec): `/architect trailer reels`
+- [x] Build it: `/develop trailer reels`
+   - [x] Route, nav links and daily trending feed with trailer keys (AC-1, AC-2)
+   - [x] Reel player, unmuted attempt with muted fallback, sound toggle and ended advance (AC-3, AC-4, AC-5, AC-10)
+   - [x] Full screen feed shell with title, counter, actions and swipe, key and button navigation (AC-3, AC-6, AC-7, AC-9)
+   - [x] Loading, empty and error states, plus regression checks on trailers and startup (AC-2, AC-8, AC-11)
+- [ ] Verify it: `/check verify trailer reels`
+Spec [0012](../specs/0012-trailer-reels/index.md) with assumed random feed decision [0015](../specs/0015-random-reel-trailers/index.md) · code in `src/Pages/Reels.jsx`, `src/components/ReelPlayer.jsx`, `src/utils/reels.js`, `src/services/movieApi.js`, `src/App.jsx`, `src/components/Navbar.jsx`, `src/Pages/MovieDetails.jsx` · /architect should ratify 0015
+
 ## Deferred
 Out of scope for the current build pass, kept so the plan stays honest.
 - **Custom video player controls**: scrubber, chapters, audio and subtitles, speed, quality, skip intro, up next. Impossible on third party iframes; needs a video source you control · needs a decision
@@ -287,6 +300,7 @@ Out of scope for the current build pass, kept so the plan stays honest.
 - **Editorial collections** (Award Winners, Hidden Gems): no data source · needs a decision
 - **Cleanup**: remove unused `react-icons`, fix the broken `manifest.json` link · from spec 0001
 - **Smarter subtitle picking**: choose the best fitting file per language by length (skips half movie files), and remember a viewer's manual timing offset per title · from spec 0011 · needs a decision
+- **Saved or liked reels**: save seen or liked reels per account, needs new storage and a Firestore rules change · from spec 0012 · needs a decision
 
 ## Legend
 

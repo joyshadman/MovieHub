@@ -33,6 +33,7 @@ const Admin = lazy(() => import('./Pages/Admin'));
 const TogetherRoom = lazy(() => import('./Pages/TogetherRoom'));
 const Anime = lazy(() => import('./Pages/Anime'));
 const AnimeRedirect = lazy(() => import('./Pages/AnimeRedirect'));
+const Reels = lazy(() => import('./Pages/Reels'));
 
 const AUTH_PATHS = ['/login', '/signup', '/forgot-password'];
 
@@ -101,6 +102,7 @@ const AppContent = ({ user, authReady, site, isAppReady }) => {
   };
 
   const isAuthPage = AUTH_PATHS.includes(location.pathname);
+  const isReelsPage = location.pathname === '/reels';
 
   // Keyed by path so every route change replays a soft fade in.
   const routes = (
@@ -118,6 +120,7 @@ const AppContent = ({ user, authReady, site, isAppReady }) => {
         <Route path="/anime" element={<Anime />} />
         <Route path="/anime/:id" element={<AnimeRedirect />} />
         <Route path="/anime/:id/:episode" element={<AnimeRedirect />} />
+        <Route path="/reels" element={<Reels />} />
         <Route path="/about" element={<About user={user} />} />
         <Route path="/admin" element={<Admin user={user} site={site} />} />
         <Route path="/together/:roomId" element={<TogetherRoom user={user} />} />
@@ -155,9 +158,9 @@ const AppContent = ({ user, authReady, site, isAppReady }) => {
       ) : (
         <>
           <Navbar user={user} />
-          <main id="main" className="pb-20 md:pb-0">
+          <main id="main" className={isReelsPage ? '' : 'pb-20 md:pb-0'}>
             {routes}
-            <Footer />
+            {!isReelsPage && <Footer />}
           </main>
           <AiChat key={user?.uid || 'guest'} user={user} limit={site.aiDailyLimit} />
         </>

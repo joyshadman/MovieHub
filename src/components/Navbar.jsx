@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion as Motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
-import { Search, LogOut, ChevronDown, Bookmark, Home, LayoutGrid, User, LogIn, Film, Tv, Sparkles, Info, ShieldCheck } from 'lucide-react';
+import { Search, LogOut, ChevronDown, Bookmark, Home, LayoutGrid, User, LogIn, Film, Tv, Sparkles, Info, ShieldCheck, Clapperboard } from 'lucide-react';
 import { useWatchlist } from '../context/WatchlistContext';
 import { signOutUser } from '../services/authService';
 import { isOwner } from '../config/owner';
@@ -16,6 +16,7 @@ const NAV_LINKS = [
   { name: 'TV Shows', path: '/tv', end: true },
   { name: 'Anime', path: '/anime' },
   { name: 'Categories', path: '/categories' },
+  { name: 'Reels', path: '/reels' },
   { name: 'My List', path: '/mylist' },
   { name: 'About', path: '/about' },
 ];
@@ -76,7 +77,7 @@ const Navbar = ({ user }) => {
     `relative px-1 py-2 text-sm motion-safe:transition-colors ${isActive ? 'text-white font-semibold' : 'text-muted hover:text-white'}`;
 
   const tabClass = ({ isActive }) =>
-    `flex flex-1 flex-col items-center justify-center gap-1 h-full text-[11px] font-medium ${isActive ? 'text-accent-text' : 'text-muted'}`;
+    `flex flex-1 flex-col items-center justify-center gap-0.5 px-0.5 h-full text-[10px] sm:text-[11px] font-medium ${isActive ? 'text-accent-text' : 'text-muted'}`;
 
   return (
     <>
@@ -173,6 +174,7 @@ const Navbar = ({ user }) => {
         <div className="flex h-16">
           <NavLink to="/" end className={tabClass}><Home size={22} aria-hidden="true" />Home</NavLink>
           <NavLink to="/search" className={tabClass}><Search size={22} aria-hidden="true" />Search</NavLink>
+          <NavLink to="/reels" className={tabClass}><Clapperboard size={22} aria-hidden="true" />Reels</NavLink>
           <NavLink to="/categories" className={tabClass} data-tour="browse"><LayoutGrid size={22} aria-hidden="true" />Browse</NavLink>
           <NavLink to="/mylist" className={tabClass} data-tour="mylist"><Bookmark size={22} aria-hidden="true" />My List</NavLink>
           <button type="button" onClick={() => setShowAccount(true)} className={tabClass({ isActive: showAccount })} aria-haspopup="dialog" data-tour="account">

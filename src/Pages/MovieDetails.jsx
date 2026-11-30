@@ -137,6 +137,15 @@ const MovieDetails = () => {
     return () => unsub();
   }, [id, type, reloadKey]);
 
+  // Reels sends Play here with state.play (spec 0012). Open the player once the details exist, then
+  // clear the state so a back navigation does not reopen it.
+  useEffect(() => {
+    if (!location.state?.play) return undefined;
+    Promise.resolve().then(() => setShowPlayer(true));
+    navigate(location.pathname + location.search, { replace: true, state: null });
+    return undefined;
+  }, [location.state?.play, location.pathname, location.search, navigate]);
+
   // This viewer's history, live: the Resume button follows the player as it saves (spec 0004).
   useEffect(() => {
     if (!user) { setHistory([]); return undefined; }
@@ -245,7 +254,7 @@ const MovieDetails = () => {
   return (
     <div className="font-body text-white">
       <AnimatePresence>
-        {showPlayer && <WatchPage movie={movie} user={user} resume={playFrom} onClose={() => setShowPlayer(false)} />}
+        {showPlayer && movie && <WatchPage movie={movie} user={user} resume={playFrom} onClose={() => setShowPlayer(false)} />}
       </AnimatePresence>
 
       {/* HERO: full bleed muted trailer preview with a sound toggle, centered title art */}

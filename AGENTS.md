@@ -39,7 +39,6 @@ Tracer Bullet: design system first, then one page at a time, each fully restyled
   `<Toaster>` is mounted in `src/App.jsx`).
 - Animation uses `framer-motion`.
 - Firestore rules live only in the Firebase console, not in the repo. A new Firestore field or collection needs a console rules update.
-- `src/lib/firebase.js`, `src/components/StartupScreen.jsx` and `src/hooks/useStartupSound.js` are unused leftovers. Do not import them (StartupScreen imports a CSS file that no longer exists).
 
 ## Startup / loading system (existing — do not change)
 
