@@ -48,7 +48,7 @@ Ground rules for every feature in this pass: no feature, route, auth flow or dat
 | 22 | Trailer reels | Slice 5 | in-progress |
 | 23 | ani.pm episode change sync | Slice 6 | in-progress |
 | 24 | Smooth Continue Watching row | Slice 6 | in-progress |
-| 25 | About page explanation copy | Slice 6 | planned |
+| 25 | About page explanation copy | Slice 6 | in-progress |
 
 ## Already built (enrolled for context)
 
@@ -311,10 +311,11 @@ Make the Continue Watching row on Home follow a pointer or finger while you drag
 - [x] Build it: `/develop smooth Continue Watching row`
 code in `src/Pages/ContinueWatching.jsx`
 
-### 25. About page explanation copy
+### 25. About page explanation copy · in-progress
 Replace the hero and opening explanation so the page says what MovieHub is and what this About page shows. The layout, section anchors, live updates, online users list and admin controls stay as they are.
 **Done when:** the hero and intro use short friendly words about the site and the page, every section and anchor still works, updates and admin actions still work, and no card or layout changes.
-- [ ] Build it: `/develop About page explanation copy`
+- [x] Build it: `/develop About page explanation copy`
+code in `src/Pages/About.jsx`
 
 ## Deferred
 Out of scope for the current build pass, kept so the plan stays honest.

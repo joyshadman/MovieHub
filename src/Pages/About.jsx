@@ -1,14 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { motion as Motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowRight, Play, Github, Globe, Trash2, Send, ShieldCheck, ExternalLink, Compass,
+  ArrowRight, Github, Globe, Trash2, Send, ShieldCheck, ExternalLink, Compass,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { startTour } from '../utils/tour';
 import { auth, db } from '../components/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import Button from '../components/ui/Button';
-import Modal from '../components/ui/Modal';
 import { EmptyState } from '../components/ui/feedback';
 
 // Page built from figma-desing/about-ui.md. The doc's own header and footer are left out on
@@ -50,17 +49,13 @@ const Reveal = ({ as = 'div', delay = 0, className = '', children, ...rest }) =>
 };
 
 const About = ({ user: propUser }) => {
-  const reduce = useReducedMotion();
   const user = propUser ?? auth.currentUser;
   const isAdmin = !!(user?.email && ADMIN_EMAILS.includes(user.email));
 
-  const [showreel, setShowreel] = useState(false);
   const [updates, setUpdates] = useState([]);
   const [newUpdate, setNewUpdate] = useState('');
   const [newVersion, setNewVersion] = useState('v1.0');
   const [publishing, setPublishing] = useState(false);
-
-  const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
 
   // Release notes: public feed.
   useEffect(() => {
@@ -111,30 +106,12 @@ const About = ({ user: propUser }) => {
               <span className="h-px w-8 bg-accent" aria-hidden="true" /> About MovieHub
             </p>
             <h1 id="about-title" className="mt-6 font-semibold text-[clamp(3.6rem,8vw,7.5rem)] leading-[0.92] tracking-[-0.065em]">
-              Stories belong <span className="text-white/35">to everyone.</span>
+              MovieHub is a movie streaming platform.
             </h1>
             <p className="mt-7 max-w-[570px] text-[15px] md:text-base leading-7 text-muted">
-              MovieHub is where film lovers discover what to watch next. From iconic classics to bold new voices, we bring
-              every kind of story together in one beautifully curated home.
+              Browse movies and shows, save what you want to watch, and pick up right where you left off.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => scrollTo('story')}
-                className={`group inline-flex h-12 items-center gap-3 rounded-full bg-white px-6 text-black hover:bg-white/90 motion-safe:transition-all motion-safe:active:scale-[0.97] ${EYEBROW} tracking-[0.2em]`}
-              >
-                Our story <ArrowRight size={16} className="motion-safe:transition-transform motion-safe:group-hover:translate-x-1" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowreel(true)}
-                className={`group inline-flex h-12 items-center gap-3 rounded-full border border-white/15 bg-white/[0.06] pl-2 pr-6 backdrop-blur-md hover:bg-white/[0.12] hover:border-white/30 motion-safe:transition-all motion-safe:active:scale-[0.97] ${EYEBROW} tracking-[0.2em]`}
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 motion-safe:transition-colors group-hover:bg-accent">
-                  <Play size={13} className="ml-0.5 fill-white" aria-hidden="true" />
-                </span>
-                Watch showreel
-              </button>
               <button
                 type="button"
                 onClick={startTour}
@@ -169,14 +146,15 @@ const About = ({ user: propUser }) => {
         <Reveal delay={0.1}>
           <p className={`text-accent-text ${EYEBROW}`}>Our story</p>
           <h2 id="story-title" className="mt-5 text-4xl md:text-5xl font-semibold leading-[1.05] tracking-[-0.04em]">
-            More than a catalog.<br className="hidden md:block" /> A place to connect.
+            Made so you can watch with less hassle.
           </h2>
           <p className="mt-7 text-[15px] leading-8 text-muted">
-            MovieHub began with a simple idea: finding a great film should feel as exciting as watching one. We combine
-            thoughtful curation, intelligent discovery, and a global community to help every story find its audience.
+            MovieHub started as a personal project to bring movie and show browsing into one simple place. It exists
+            because finding something good to watch should feel easy, not tiring.
           </p>
           <p className="mt-5 text-[15px] leading-8 text-muted">
-            No endless searching. No soulless lists. Just cinema, presented with the care it deserves.
+            Over time it grew into a movie streaming platform where you can explore titles, keep a list, and return to
+            what you started. The goal is still the same: help you spend more time watching and less time searching.
           </p>
           <blockquote className="mt-9 border-l-2 border-accent pl-6 text-xl font-medium leading-relaxed text-white/90">
             “We believe the right story can change your night, and sometimes, your life.”
@@ -318,19 +296,6 @@ const About = ({ user: propUser }) => {
           </Button>
         </Reveal>
       </section>
-
-      {/* SHOWREEL: a visual placeholder, not a video player (per the design doc) */}
-      <Modal open={showreel} onClose={() => setShowreel(false)} labelledBy="showreel-title" className="max-w-5xl p-0! sm:p-0! bg-black! overflow-hidden">
-        <div className="relative aspect-video w-full">
-          <img src={HERO_IMG} alt="" className="absolute inset-0 h-full w-full object-cover opacity-35" />
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 text-center px-6">
-            <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/30 bg-white/10 backdrop-blur-md">
-              <Play size={22} className="ml-1 fill-white" aria-hidden="true" />
-            </span>
-            <p id="showreel-title" className={`text-white/80 ${EYEBROW}`}>MovieHub · Stories for everyone</p>
-          </div>
-        </div>
-      </Modal>
 
     </div>
   );
