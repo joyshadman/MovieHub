@@ -103,8 +103,10 @@ const ContinueWatching = ({ user, onMovieClick, onResume }) => {
   }, [animateScrollTo]);
 
   const handlePointerDown = (e) => {
-    if (reducedMotion) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // Touch uses the browser's own horizontal scroll with card snapping. This drag path is mouse
+    // only, so it must not claim a finger gesture or block native scrolling on a phone.
+    if (e.pointerType !== 'mouse' || reducedMotion) return;
+    if (e.button !== 0) return;
     const el = scrollRef.current;
     if (!el) return;
     scrollAnim.current?.stop();
@@ -169,16 +171,20 @@ const ContinueWatching = ({ user, onMovieClick, onResume }) => {
     scrollByCard(e.key === 'ArrowRight' ? 1 : -1);
   };
 
+  // Only the click that follows a pointer drag is suppressed. Keyboard activation arrives with
+  // detail 0 and must still work even if an earlier drag left moved above the threshold.
+  const isDragClick = (e) => e.detail > 0 && drag.current.moved > 8;
+
   const handlePlayClick = (movie, e) => {
     e.stopPropagation();
-    if (drag.current.moved > 8) return;
+    if (isDragClick(e)) return;
     if (onResume) onResume(movie, resumeFrom(movie));
     else onMovieClick(movie);
   };
 
   const deleteFromHistory = async (movie, e) => {
     e.stopPropagation();
-    if (drag.current.moved > 8) return;
+    if (isDragClick(e)) return;
     try {
       const updated = history.filter(
         (item) => !(String(item.id) === String(movie.id) && itemType(item) === itemType(movie))
@@ -254,7 +260,7 @@ const ContinueWatching = ({ user, onMovieClick, onResume }) => {
           onLostPointerCapture={endDrag}
           onKeyDown={handleKeyDown}
           onDragStart={(e) => e.preventDefault()}
-          className={`hide-scrollbar flex gap-3 md:gap-4 overflow-x-auto overscroll-x-contain px-4 md:px-8 lg:px-16 pb-4 pointer-fine:cursor-grab pointer-fine:active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text focus-visible:ring-offset-2 focus-visible:ring-offset-canvas ${reducedMotion ? 'touch-auto' : '[touch-action:pan-y]'}`}
+          className="hide-scrollbar flex gap-3 md:gap-4 overflow-x-auto overscroll-x-contain px-4 md:px-8 lg:px-16 pb-4 scroll-px-4 md:scroll-px-8 lg:scroll-px-16 touch-auto pointer-fine:cursor-grab pointer-fine:active:cursor-grabbing pointer-coarse:snap-x pointer-coarse:snap-mandatory motion-reduce:snap-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
         >
           {history.map((movie) => {
             const art = artFor(movie);
@@ -265,7 +271,7 @@ const ContinueWatching = ({ user, onMovieClick, onResume }) => {
             const progress = resume.duration > 0 ? resume.percent : 0;
             const left = formatLeft(resume.leftSec);
             return (
-              <li key={`${itemType(movie)}-${movie.id}`} className="group relative shrink-0 w-[260px] sm:w-[300px] lg:w-[320px]">
+              <li key={`${itemType(movie)}-${movie.id}`} className="group relative shrink-0 w-[260px] sm:w-[300px] lg:w-[320px] pointer-coarse:snap-start">
                 <div
                   className="relative aspect-video overflow-hidden rounded-card border border-line bg-card"
                   style={art ? undefined : { backgroundImage: fallbackGradient(movie.id) }}

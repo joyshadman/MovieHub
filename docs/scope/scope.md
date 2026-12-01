@@ -47,7 +47,7 @@ Ground rules for every feature in this pass: no feature, route, auth flow or dat
 | 21 | Audio language labels and subtitle drift fix | Slice 5 | in-progress |
 | 22 | Trailer reels | Slice 5 | in-progress |
 | 23 | ani.pm episode change sync | Slice 6 | in-progress |
-| 24 | Smooth Continue Watching row | Slice 6 | planned |
+| 24 | Smooth Continue Watching row | Slice 6 | in-progress |
 | 25 | About page explanation copy | Slice 6 | planned |
 
 ## Already built (enrolled for context)
@@ -305,10 +305,11 @@ An episode change made inside ani.pm itself should move the Continue Watching ro
 - [ ] Verify it: `/check verify ani.pm episode change sync`
 Spec [0016](../specs/0016-anipm-episode-change-sync/index.md) · code in `src/components/player/useAniPmPlayer.js`, `src/Pages/Watch.jsx`, `src/services/animeMatch.js`, `src/components/player/useAniPmOption.js`, `context/ani.pm.md`, `docs/specs/0009-anime-tmdb-first-anipm-backup/index.md`
 
-### 24. Smooth Continue Watching row
+### 24. Smooth Continue Watching row · in-progress
 Make the Continue Watching row on Home follow a pointer or finger while you drag and ease to the nearest card when you let go. Keep the same cards, progress, remove action, arrows and keyboard access.
 **Done when:** the row follows the drag without stutter on phone and desktop, cards snap with gentle easing, arrows and keys still work, reduced motion turns the slide off, and the row still reads real history data.
-- [ ] Build it: `/develop smooth Continue Watching row`
+- [x] Build it: `/develop smooth Continue Watching row`
+code in `src/Pages/ContinueWatching.jsx`
 
 ### 25. About page explanation copy
 Replace the hero and opening explanation so the page says what MovieHub is and what this About page shows. The layout, section anchors, live updates, online users list and admin controls stay as they are.
