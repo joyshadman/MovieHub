@@ -12,15 +12,17 @@
 //                playing / buffering from timeupdate and keeps volume and speed as its own state.
 // Server list and subtitle list come from its public JSON API, proxied through /fx (FRAMEX_API).
 
-// framextv.xyz now answers with a 301 to framextv.cc (seen 2026-10-20), so the frame's real origin
-// is .cc. Load .cc directly; messages from either domain are accepted below.
-export const FRAMEX_ORIGIN = 'https://framextv.cc';
-const FRAMEX_HOSTS = ['framextv.cc', 'framextv.xyz'];
-// The JSON API (api.framextv.tech/api) is reached through our own origin: vercel.json rewrites
-// /fx/* there in production and vite.config.js proxies it in dev and preview. Called straight from
-// the browser it fails on the live site, because its CORS allow list only holds localhost and
-// frameXTV's own domains (checked 2026-10-25: no Access-Control-Allow-Origin for our Vercel
-// address). The browser then drops every answer and subtitles, audio and servers come back empty.
+// frameXTV keeps moving hosts: .xyz 301s to .cc, and since 2026-12-02 .cc 301s to .fun, so the
+// frame's real origin and its message origin are .fun. Load .fun directly; messages from the older
+// domains are still accepted below in case a redirect sends some viewers there.
+export const FRAMEX_ORIGIN = 'https://framextv.fun';
+const FRAMEX_HOSTS = ['framextv.fun', 'framextv.cc', 'framextv.xyz'];
+// The JSON API (api.framextv.fun/api, the backend its embed itself talks to) is reached through our
+// own origin: vercel.json rewrites /fx/* there in production and vite.config.js proxies it in dev
+// and preview. Called straight from the browser it fails on the live site, because its CORS allow
+// list only holds localhost and frameXTV's own domains (checked 2026-10-25: no
+// Access-Control-Allow-Origin for our Vercel address). The browser then drops every answer and
+// subtitles, audio and servers come back empty.
 const FRAMEX_API = '/fx';
 // A failed answer throws, so the callers below forget it and ask again next time instead of
 // keeping an empty list for the rest of the session.

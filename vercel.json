@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/fx/:path*", "destination": "https://api.framextv.tech/api/:path*" },
+    { "source": "/fx/:path*", "destination": "https://api.framextv.fun/api/:path*" },
     { "source": "/((?!api/|fx/).*)", "destination": "/" }
   ]
 }

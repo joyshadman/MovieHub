@@ -31,7 +31,7 @@ const devApi = (env) => ({
 // in src/services/frameX.js for why).
 const frameXProxy = {
   '/fx': {
-    target: 'https://api.framextv.tech',
+    target: 'https://api.framextv.fun',
     changeOrigin: true,
     rewrite: (path) => path.replace(/^\/fx/, '/api'),
   },

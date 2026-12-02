@@ -187,3 +187,24 @@
 .hide-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Scroll areas that should show a slim, dark-theme scrollbar (for example the player's cast list) */
+.panel-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.24) transparent;
+}
+.panel-scroll::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+  height: 6px;
+}
+.panel-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.panel-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.24);
+}
+.panel-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgb(255 255 255 / 0.38);
+}

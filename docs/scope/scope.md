@@ -49,6 +49,7 @@ Ground rules for every feature in this pass: no feature, route, auth flow or dat
 | 23 | ani.pm episode change sync | Slice 6 | in-progress |
 | 24 | Smooth Continue Watching row | Slice 6 | in-progress |
 | 25 | About page explanation copy | Slice 6 | in-progress |
+| 26 | Player survives a frameXTV host move | Slice 6 | in-progress |
 
 ## Already built (enrolled for context)
 
@@ -132,8 +133,9 @@ code in `src/Pages/MovieDetails.jsx`
 Restyle the frame around the iframe player in the Figma player look: back button, title bar, server switcher, TV season and episode picker. The iframe keeps its own controls.
 **Done when:** all 5 servers still switch, episodes still change, history still saves, and the frame works on mobile and desktop.
 - [x] Build it: `/develop watch player frame`
+   - [x] Title info panel: description, cast and rating from an About button on desktop and phones
 - [ ] Verify it: `/check verify watch player frame`
-code in `src/Pages/Watch.jsx`
+code in `src/Pages/Watch.jsx`, `src/components/player/TitleInfoPanel.jsx`, `src/components/player/MobileWatchDetails.jsx`
 Audio dub picker (Settings, Audio) and server order by tested reliability · assumed decision (spec [0007](../specs/0007-room-subtitles-dubs-tour/index.md)) · code in `src/components/player/SettingsMenu.jsx`, `src/services/frameX.js`
 
 ## Slice 2: Accounts
@@ -316,6 +318,13 @@ Replace the hero and opening explanation so the page says what MovieHub is and w
 **Done when:** the hero and intro use short friendly words about the site and the page, every section and anchor still works, updates and admin actions still work, and no card or layout changes.
 - [x] Build it: `/develop About page explanation copy`
 code in `src/Pages/About.jsx`
+
+### 26. Player survives a frameXTV host move · in-progress
+On 2026-12-02 frameXTV started redirecting its embed from `framextv.cc` to `framextv.fun`, so its playback messages no longer matched our trusted hosts. Phones sat on "Connecting to MovieHub Server" over a stream that was already playing, with sound and no picture. The player now trusts the new host as well as the older ones, and its servers, audio and subtitles come from the same back end the embed itself uses.
+**Done when:** a movie and a series play on phone and desktop with the frame visible and no Connecting overlay, progress and history follow playback again, and messages from any other origin are still rejected.
+- [x] Build it: `/develop player survives a frameXTV host move`
+- [ ] Verify it: `/check verify player survives a frameXTV host move`
+code in `src/services/frameX.js`, `index.html`, `vercel.json`, `vite.config.js`
 
 ## Deferred
 Out of scope for the current build pass, kept so the plan stays honest.

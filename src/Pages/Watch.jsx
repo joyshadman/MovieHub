@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion as Motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft, Play, Pause, RotateCcw, RotateCw, Volume2, Volume1, VolumeX, Maximize, Minimize,
-  SkipForward, ListVideo, Captions, Settings, ServerCrash, RefreshCcw, AlertTriangle, Users, Megaphone,
+  SkipForward, ListVideo, Captions, Settings, ServerCrash, RefreshCcw, AlertTriangle, Users, Megaphone, Info,
 } from 'lucide-react';
 import { Helmet } from 'react-helmet';
 import { useNavigate } from 'react-router-dom';
@@ -26,6 +26,7 @@ import FindOnAniPm from '../components/player/FindOnAniPm';
 import { useWatchTogether } from '../components/player/useWatchTogether';
 import TogetherPanel, { KnockToast } from '../components/player/TogetherPanel';
 import SettingsMenu from '../components/player/SettingsMenu';
+import TitleInfoPanel from '../components/player/TitleInfoPanel';
 import EpisodesPanel from '../components/player/EpisodesPanel';
 import MobileWatchDetails from '../components/player/MobileWatchDetails';
 import SubtitleOverlay from '../components/player/SubtitleOverlay';
@@ -252,7 +253,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   const [subPrefs, setSubPrefs] = useState(loadSubPrefs);
   const [subOffset, setSubOffset] = useState(0);
   const [roomStyle, setRoomStyle] = useState(null); // a Watch Together room's subtitle look (spec 0007)
-  const [panel, setPanel] = useState(null); // 'episodes' | 'settings' | 'subtitles' | null
+  const [panel, setPanel] = useState(null); // 'episodes' | 'settings' | 'subtitles' | 'about' | null
   const [showUI, setShowUI] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [backupLoading, setBackupLoading] = useState(true);
@@ -1471,6 +1472,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   const latest = useRef({});
   latest.current = { reload, onClose, chooseSource };
   const openSettings = useCallback(() => setPanel((p) => (p === 'settings' ? null : 'settings')), []);
+  const openInfo = useCallback(() => setPanel((p) => (p === 'about' ? null : 'about')), []);
   const reloadStable = useCallback(() => latest.current.reload(), []);
   const backToOurPlayer = useCallback(() => latest.current.chooseSource('framex'), []);
   const openTitle = useCallback((m) => {
@@ -1518,8 +1520,9 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     onClose: closePanel,
   };
   const sidePanel = panel === 'settings' || panel === 'subtitles' || panel === 'find';
+  const infoOpen = panel === 'about';
   const dock = isAniPm && !inline
-    ? Math.max(panel === 'episodes' ? 440 : sidePanel ? 364 : 0, showTogether && roomId ? 360 : 0)
+    ? Math.max(panel === 'episodes' ? 440 : infoOpen ? 404 : sidePanel ? 364 : 0, showTogether && roomId ? 360 : 0)
     : 0;
   // Phones: the sticky bar (48 px) and the 16:9 player above; sheets and the room panel go below.
   const belowPlayer = 'calc(48px + min(56.25vw, 100svh - 48px))';
@@ -1633,6 +1636,9 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
             ) : (aniStatusLine || <p className="truncate text-[11px] text-white/55">{subtitle}</p>)}
           </div>
           {isAniPm && subDubSwitch}
+          {/* ani.pm's phone bar is already full (sub/dub plus settings), so its About button is in the
+              action strip under the player instead. */}
+          {!isAniPm && <Ctl label="About this title" onClick={openInfo} active={infoOpen} data-info-toggle><Info size={20} aria-hidden="true" /></Ctl>}
           {isAniPm && <Ctl label="Servers and settings" onClick={openSettings} active={sidePanel} data-settings-toggle><Settings size={20} aria-hidden="true" /></Ctl>}
           {togetherButton}
         </div>
@@ -1656,6 +1662,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
             </div>
             {aniNextUp}
             {subDubSwitch}
+            <Ctl label="About this title" onClick={openInfo} active={infoOpen} data-info-toggle><Info size={20} aria-hidden="true" /></Ctl>
             {isTV && <Ctl label="Episodes" onClick={() => setPanel(panel === 'episodes' ? null : 'episodes')} active={panel === 'episodes'}><ListVideo size={20} aria-hidden="true" /></Ctl>}
             <Ctl label="Servers and settings" onClick={() => setPanel(panel === 'settings' ? null : 'settings')} active={sidePanel} data-settings-toggle><Settings size={20} aria-hidden="true" /></Ctl>
             {togetherButton}
@@ -1888,6 +1895,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
                   {isTV && <Ctl label="Episodes" onClick={() => setPanel(panel === 'episodes' ? null : 'episodes')} active={panel === 'episodes'}><ListVideo size={20} aria-hidden="true" /></Ctl>}
                   {isTV && hasNext && <Ctl label="Next episode" onClick={handleNextEpisode}><SkipForward size={20} aria-hidden="true" /></Ctl>}
                   <Ctl label="Reload video" onClick={reload}><RefreshCcw size={18} aria-hidden="true" /></Ctl>
+                  <Ctl label="About this title" onClick={openInfo} active={infoOpen} data-info-toggle><Info size={20} aria-hidden="true" /></Ctl>
                   <Ctl label="Servers and settings" onClick={() => setPanel(panel === 'settings' ? null : 'settings')} active={panel === 'settings'} data-settings-toggle><Settings size={20} aria-hidden="true" /></Ctl>
                   {showFullscreenButton && (
                     <Ctl label={fullscreenOn ? 'Exit full screen' : 'Full screen'} onClick={toggleFullscreen}>
@@ -1969,6 +1977,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
               <div className="flex items-center gap-0.5 sm:gap-1">
                 {isTV && hasNext && <Ctl label="Next episode" onClick={handleNextEpisode}><SkipForward size={22} className="fill-white" aria-hidden="true" /></Ctl>}
                 {isTV && !inline && <Ctl label="Episodes" onClick={() => setPanel(panel === 'episodes' ? null : 'episodes')} active={panel === 'episodes'}><ListVideo size={22} aria-hidden="true" /></Ctl>}
+                <Ctl label="About this title" onClick={openInfo} active={infoOpen} data-info-toggle><Info size={22} aria-hidden="true" /></Ctl>
                 <Ctl label={subUrl ? 'Turn subtitles off' : 'Turn subtitles on'} onClick={toggleSubtitles} active={!!subUrl} aria-pressed={!!subUrl}>
                   <Captions size={22} aria-hidden="true" />
                   {subUrl && <span className="absolute bottom-1.5 h-0.5 w-4 rounded-full bg-accent" aria-hidden="true" />}
@@ -1988,6 +1997,18 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
         <AnimatePresence>
           {(panel === 'settings' || panel === 'subtitles') && !inline && (
             <SettingsMenu key={panel} initialTab={panel === 'subtitles' ? 'subtitles' : 'servers'} {...settingsProps} position={custom ? 'bottom-24 right-3 sm:right-6' : isAniPm ? 'top-[76px] right-3' : 'top-20 right-3 sm:right-6'} />
+          )}
+          {panel === 'about' && !inline && (
+            <TitleInfoPanel
+              key="about"
+              movie={movie}
+              isTV={isTV}
+              season={season}
+              episode={episode}
+              episodeInfo={currentEp}
+              onClose={closePanel}
+              position={custom ? 'bottom-24 right-3 sm:right-6' : isAniPm ? 'top-[76px] right-3' : 'top-20 right-3 sm:right-6'}
+            />
           )}
           {panel === 'find' && !inline && <FindOnAniPm key="find" {...findProps} position={isAniPm ? 'top-[76px] right-3' : 'top-20 right-3 sm:right-6'} />}
           {panel === 'episodes' && isTV && !inline && (
@@ -2038,6 +2059,8 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
           onPickEpisode={goToEpisode}
           serverName={serverName}
           onSettings={openSettings}
+          onInfo={openInfo}
+          infoOpen={infoOpen}
           onReload={reloadStable}
           onNext={hasNext ? handleNextEpisode : undefined}
           notice={detailsNotice}
@@ -2049,16 +2072,29 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
 
       {/* Phone layout: settings open as a sheet over the page, not inside the small player */}
       <AnimatePresence>
-        {inline && sidePanel && (
+        {inline && (sidePanel || infoOpen) && (
           <div key="settings-sheet" className="fixed inset-0 z-[510] pointer-events-none">
-            {/* On ani.pm nothing may dim its frame: the sheet opens below the player instead */}
-            {!isAniPm && <div className="pointer-events-auto absolute inset-0 bg-black/50" aria-hidden="true" />}
+            {/* Settings dim the page. Title info opens below the player so the video stays visible,
+                and on ani.pm nothing ever dims or covers its frame. */}
+            {!isAniPm && panel !== 'about' && <div className="pointer-events-auto absolute inset-0 bg-black/50" aria-hidden="true" />}
             {panel === 'find' ? (
               <FindOnAniPm
                 key="find"
                 {...findProps}
                 position="pointer-events-auto inset-x-0 mx-auto bottom-[calc(env(safe-area-inset-bottom)+12px)]"
                 style={isAniPm ? { top: `calc(${belowPlayer} + 8px)`, maxHeight: `calc(100svh - ${belowPlayer} - 20px)` } : undefined}
+              />
+            ) : panel === 'about' ? (
+              <TitleInfoPanel
+                key="about"
+                movie={movie}
+                isTV={isTV}
+                season={season}
+                episode={episode}
+                episodeInfo={currentEp}
+                onClose={closePanel}
+                position="pointer-events-auto inset-x-0 mx-auto"
+                style={{ top: `calc(${belowPlayer} + 8px)`, maxHeight: `calc(100svh - ${belowPlayer} - 20px)` }}
               />
             ) : (
               <SettingsMenu

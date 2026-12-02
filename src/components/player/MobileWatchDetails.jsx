@@ -21,11 +21,11 @@ const Action = ({ label, onClick, children, active = false, disabled = false, ..
 );
 
 // Phone layout, everything under the inline player: title and meta, an action strip (server,
-// reload, next episode, My List), the overview, the episode list, cast and related titles.
+// reload, next episode, about, My List), the overview, the episode list, cast and related titles.
 // memo + stable props from Watch: it does not re-render with every playback update.
 const MobileWatchDetails = ({
   movie, title, isTV, season, episode, episodeInfo, seasons, onPickEpisode,
-  serverName, onSettings, onReload, onNext, notice, noticeActionLabel, onNoticeAction, onOpenTitle,
+  serverName, onSettings, onInfo, infoOpen, onReload, onNext, notice, noticeActionLabel, onNoticeAction, onOpenTitle,
 }) => {
   const watchlist = useWatchlist();
   const [more, setMore] = useState(false);
@@ -81,6 +81,9 @@ const MobileWatchDetails = ({
             <SkipForward size={16} className="fill-white" aria-hidden="true" /> Next
           </Action>
         )}
+        <Action label="About this title: description, cast and rating" onClick={onInfo} aria-expanded={!!infoOpen} data-info-toggle>
+          <Info size={16} aria-hidden="true" /> About
+        </Action>
         {watchlist && (
           <Action
             label={saved ? 'Remove from My List' : 'Add to My List'}
