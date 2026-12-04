@@ -190,6 +190,22 @@ const SeekBar = ({ current, duration, onSeek, rotated = false }) => {
 const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, server: joinServer = null }) => {
   const isTV = movie.type === 'tv' || movie.media_type === 'tv' || !!movie.first_air_date;
   const title = movie.title || movie.name;
+  // History/row items are compact (no overview, cast, similar). Fetch full details once so the
+  // mobile details and the About panel can show them; the details page already passes them.
+  const [detailsById, setDetailsById] = useState({ id: null, data: null });
+  useEffect(() => {
+    const has = movie?.overview && movie?.cast?.length && Array.isArray(movie?.similar);
+    if (!movie?.id || has || detailsById.id === movie.id) return undefined;
+    let cancelled = false;
+    movieApi.getDetails(isTV ? 'tv' : 'movie', movie.id)
+      .then((d) => { if (!cancelled && d) setDetailsById({ id: movie.id, data: d }); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [movie?.id, isTV, movie?.overview, movie?.cast, movie?.similar, detailsById.id]);
+  const fullMovie = useMemo(() => {
+    const d = detailsById.id === movie?.id ? detailsById.data : null;
+    return d ? { ...movie, ...d } : movie;
+  }, [movie, detailsById]);
 
   const [phone] = useState(isPhone);
   const [ios] = useState(isIOS);
@@ -306,7 +322,14 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
   const exhausted = exhaustedKey === episodeKey;
   const rotateRef = useRef(() => {});
   rotateRef.current = () => {
-    if (!isFrameX || ownControls) return; // frameXTV's own player switches its servers itself
+    if (!isFrameX) return;
+    // frameXTV's own player (phones, dub and boost) switches servers by itself, but only when its
+    // requests fail. A server that answers and then sends no video leaves that player showing a
+    // play button that does nothing, so a phone had no way out at all. Loading the next MovieHub
+    // server is the same recovery desktop gets.
+    // Dub and boost are a deliberate choice of frameXTV's own player (its audio button and Audio
+    // Boost live there), so they keep their server: rotating would silently drop the audio.
+    if (ownControls && !touch) return;
     if (!autoSwitch || exhausted) { setNoStreamKey(loadKey); return; }
     const done = [...new Set([...(tried.key === episodeKey ? tried.ids : []), providerId])];
     // "Best available" (frameXTV's own auto) last: it is the slowest and often finds nothing.
@@ -319,7 +342,13 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
 
   // Ready but silent: blocked autoplay gets a click to play (below); anything else, another server.
   const likelyBlockedRef = useRef(false);
-  const handleFrameXSilent = useCallback(() => { if (!likelyBlockedRef.current) rotateRef.current(); }, []);
+  const handleFrameXSilent = useCallback(() => {
+    // A phone's own frameXTV player can be showing its backup stream, which it never reports to us,
+    // so reloading here would kill a video the viewer can see. Phones recover from a dead server
+    // through the tap watchdog instead (see phoneTapWatch below).
+    if (likelyBlockedRef.current || ownControls) return;
+    rotateRef.current();
+  }, [ownControls]);
   const player = useFrameXPlayer({ frameRef, active: isFrameX, loadKey, onFail: handleFrameXFail, onSilent: handleFrameXSilent });
   // Is ani.pm an option for this episode, and which entry and episode (spec 0009, state machine).
   const aniOption = useAniPmOption({ movie, isTV, season: isTV ? season : null, episode: isTV ? episode : null, lang: aniLang });
@@ -988,14 +1017,21 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
     || (player.duration > 0 && player.paused);
   const frameTaps = custom && playedKey !== loadKey && !player.failed && !noStream && !player.ended && nextUp === null && blocked;
   const tapStarting = frameTaps && tapKey === loadKey;
+  // Phones: frameXTV's own player is the whole UI, and a dead server leaves it showing a play
+  // button that answers nothing. A tap that lands in that frame is the viewer asking for playback,
+  // so if nothing moves within TAP_START_MS the next server loads. Listened to for the whole load
+  // before playback, because a tap can land on the still hidden frame and focus it before the
+  // player is ready; the timer below then starts once the player is up.
+  const phoneTapWatch = ownFrameX && playedKey !== loadKey && !player.failed && !noStream
+    && !player.ended && nextUp === null;
   // A click inside a cross origin frame moves focus into it: the page gets "blur" and the iframe
   // becomes the active element. That is how we know it happened (to show a spinner while it starts).
   useEffect(() => {
-    if (!frameTaps || tapKey === loadKey) return undefined;
+    if ((!frameTaps && !phoneTapWatch) || tapKey === loadKey) return undefined;
     const onBlur = () => setTimeout(() => { if (document.activeElement === frameRef.current) setTapKey(loadKey); }, 0);
     window.addEventListener('blur', onBlur);
     return () => window.removeEventListener('blur', onBlur);
-  }, [frameTaps, tapKey, loadKey]);
+  }, [frameTaps, phoneTapWatch, tapKey, loadKey]);
   // Still nothing after the click: this server plays something we cannot track. Next server.
   useEffect(() => {
     if (tapKey !== loadKey || playedKey === loadKey) return undefined;
@@ -2001,7 +2037,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
           {panel === 'about' && !inline && (
             <TitleInfoPanel
               key="about"
-              movie={movie}
+              movie={fullMovie}
               isTV={isTV}
               season={season}
               episode={episode}
@@ -2049,7 +2085,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
 
       {inline && (
         <MobileWatchDetails
-          movie={movie}
+          movie={fullMovie}
           title={title}
           isTV={isTV}
           season={season}
@@ -2087,7 +2123,7 @@ const WatchPage = ({ movie, user, onClose, resume, roomId: joinRoomId = null, se
             ) : panel === 'about' ? (
               <TitleInfoPanel
                 key="about"
-                movie={movie}
+                movie={fullMovie}
                 isTV={isTV}
                 season={season}
                 episode={episode}

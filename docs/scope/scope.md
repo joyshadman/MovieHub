@@ -134,6 +134,7 @@ Restyle the frame around the iframe player in the Figma player look: back button
 **Done when:** all 5 servers still switch, episodes still change, history still saves, and the frame works on mobile and desktop.
 - [x] Build it: `/develop watch player frame`
    - [x] Title info panel: description, cast and rating from an About button on desktop and phones
+   - [x] Mobile recovery: a phone no longer sits forever on a frameXTV server that sends no video — it rotates servers like desktop, and a tap that starts nothing moves on after 6 s (2026-12-03)
 - [ ] Verify it: `/check verify watch player frame`
 code in `src/Pages/Watch.jsx`, `src/components/player/TitleInfoPanel.jsx`, `src/components/player/MobileWatchDetails.jsx`
 Audio dub picker (Settings, Audio) and server order by tested reliability · assumed decision (spec [0007](../specs/0007-room-subtitles-dubs-tour/index.md)) · code in `src/components/player/SettingsMenu.jsx`, `src/services/frameX.js`
